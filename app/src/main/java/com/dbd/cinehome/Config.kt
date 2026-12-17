@@ -6,19 +6,9 @@ import android.content.Intent
 import org.json.JSONObject
 import java.io.File
 
-/** One Moonlight shortcut. uuid + appId are what com.limelight.ShortcutTrampoline expects. */
-data class GameEntry(
-    val name: String,
-    val uuid: String?,
-    val appId: String?,
-    val host: String?,
-    val poster: String?,
-)
-
 data class AppConfig(
     val jellyfinUrl: String?,
     val dock: List<String>,
-    val games: List<GameEntry>,
     val hiddenApps: Set<String>,
     val keys: Map<Int, String>,
     val backdropBlurDp: Float,
@@ -37,8 +27,7 @@ data class AppConfig(
  * Shape:
  *   {
  *     "jellyfin": { "url": "http://192.168.1.50:8096" },
- *     "dock": ["com.github.damontecres.wholphin", "com.limelight", "org.smarttube.stable"],
- *     "games": [ { "name": "Steam", "uuid": "<pc uuid>", "appId": "<app id>", "host": "<pc name>" } ],
+ *     "dock": ["com.github.damontecres.wholphin", "org.smarttube.stable"],
  *     "hidden_apps": ["com.simplekeyboardtv.ime"]
  *   }
  */
@@ -46,7 +35,6 @@ object ConfigLoader {
 
     val defaultDock = listOf(
         "com.github.damontecres.wholphin",
-        "com.limelight",
         "org.smarttube.stable",
         "com.spotify.tv.android",
         "com.android.vending",
@@ -60,7 +48,7 @@ object ConfigLoader {
 
     /**
      * Remote buttons the launcher takes over, by Android keycode name. Actions: row_up, row_down,
-     * settings (CineHome menu), tv_settings, moonlight, wholphin, none, or app:<package>.
+     * settings (CineHome menu), tv_settings, wholphin, none, or app:<package>.
      */
     val defaultKeys: Map<Int, String> = mapOf(
         android.view.KeyEvent.KEYCODE_CHANNEL_UP to "row_up",
@@ -80,7 +68,6 @@ object ConfigLoader {
         val base = parse(text) ?: AppConfig(
             jellyfinUrl = null,
             dock = defaultDock,
-            games = emptyList(),
             hiddenApps = setOf("com.simplekeyboardtv.ime"),
             keys = defaultKeys,
             backdropBlurDp = DEFAULT_BLUR_DP,
@@ -109,21 +96,6 @@ object ConfigLoader {
             val jf = o.optJSONObject("jellyfin")
             val hasDock = o.has("dock") && !o.isNull("dock")
             val dock = o.stringList("dock")
-            val games = mutableListOf<GameEntry>()
-            o.optJSONArray("games")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val g = arr.getJSONObject(i)
-                    games.add(
-                        GameEntry(
-                            name = g.optString("name", "Game"),
-                            uuid = g.optStringOrNull("uuid"),
-                            appId = g.optStringOrNull("appId"),
-                            host = g.optStringOrNull("host"),
-                            poster = g.optStringOrNull("poster"),
-                        ),
-                    )
-                }
-            }
             val keys = defaultKeys.toMutableMap()
             o.optJSONObject("keys")?.let { ko ->
                 val names = ko.keys()
@@ -137,7 +109,6 @@ object ConfigLoader {
             AppConfig(
                 jellyfinUrl = jf?.optStringOrNull("url"),
                 dock = if (hasDock) dock else defaultDock,
-                games = games,
                 hiddenApps = o.stringList("hidden_apps").toSet(),
                 keys = keys,
                 backdropBlurDp = o.optDouble("backdrop_blur_dp", DEFAULT_BLUR_DP.toDouble()).toFloat(),

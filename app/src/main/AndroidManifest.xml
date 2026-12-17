@@ -27,9 +27,6 @@
             <action android:name="android.service.dreams.DreamService" />
         </intent>
         <package android:name="com.github.damontecres.wholphin" />
-        <package android:name="com.limelight.noirdebug" />
-        <package android:name="com.limelight.noir" />
-        <package android:name="com.limelight" />
     </queries>
 
     <application

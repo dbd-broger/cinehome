@@ -1,7 +1,7 @@
 # CineHome
 
-A cinematic Android TV home screen built around two things: **watching films from
-your own Jellyfin server** and **streaming games with Moonlight**.
+A cinematic Android TV home screen built around **watching films from your own
+Jellyfin server**.
 
 Open source (MIT), no analytics, no ads, no crash reporting. The only network
 call it ever makes is to the Jellyfin server you configure.
@@ -46,7 +46,6 @@ Apache 2.0) built with pure Android Views for fluid 60 fps motion:
 |---|---|---|
 | Continue watching / Next up | resume in Wholphin at the saved position | open the item's page |
 | Recently added | open the item's page in Wholphin | play from the start |
-| Games | launch that game in Moonlight | — |
 | Apps / dock | open the app | — |
 
 Playback itself is Wholphin's job; CineHome only hands it Wholphin's documented
@@ -65,7 +64,7 @@ If the explicit action cannot be started, CineHome falls back to
 - No INTERNET use except the Jellyfin host you type in.
 - The access token is stored encrypted with an Android Keystore key.
 - No third-party services, no identifiers, no background polling.
-- `config.json` (dock order, game shortcuts) never leaves the device.
+- `config.json` (dock order, remote buttons) never leaves the device.
 
 ## Build
 
@@ -116,13 +115,9 @@ when the field is empty.
   "backdrop_blur_dp": 3,
   "dock": [
     "com.github.damontecres.wholphin",
-    "com.limelight",
     "org.smarttube.stable",
     "com.spotify.tv.android",
     "com.android.vending"
-  ],
-  "games": [
-    { "name": "Steam Big Picture", "uuid": "<pc uuid>", "appId": "<app id>", "host": "<pc name>" }
   ],
   "hidden_apps": ["com.simplekeyboardtv.ime"]
 }
@@ -139,9 +134,6 @@ adb shell am broadcast -a com.dbd.cinehome.CONFIG --es b64 "$(base64 -w0 config.
 - `backdrop_blur_dp` — blur radius of the artwork behind Home, in dp. The default is 0
   (completely sharp, and the cheapest to draw); 34 was the original heavy blur. Anything
   above 0 re-enables the runtime blur and costs frame time.
-- `games` — Moonlight shortcuts. `uuid` is the paired PC's id and `appId` the
-  game's id; both are what `com.limelight.ShortcutTrampoline` expects. With no
-  `games`, the row shows a single "Open Moonlight" card.
 - `hidden_apps` — packages that never appear as tiles.
 - Apps not in `dock` appear in the Apps row.
 
@@ -159,7 +151,7 @@ CineHome takes over the buttons the box delivers to the focused app. The mapping
 }
 ```
 
-Actions: `row_up`, `row_down`, `settings` (CineHome menu), `tv_settings`, `moonlight`,
+Actions: `row_up`, `row_down`, `settings` (CineHome menu), `tv_settings`,
 `wholphin`, `none`, or `app:<package>`.
 
 On this box (Homatics Box R 4K Plus, B21 remote) the following buttons are **not** delivered
@@ -201,11 +193,9 @@ Measured on the Homatics Box R 4K Plus with `dumpsys gfxinfo` while navigating w
 
 - The item list is fetched on every start; there is no offline copy of the rows
   yet (artwork is cached by Coil, so a brief outage still shows the last images).
-- The Games row needs Moonlight paired with a PC and the `uuid`/`appId` values in
-  `config.json`; CineHome does not talk to Sunshine/GameStream itself.
 - Rows are keyed by kind and cards by a string key (`"<index>|<card>"`). Without those
   keys Compose reuses the composition slot of a row that moved position — for example
-  when the Jellyfin rows appear after the Games row — and the new card inherits the old
+  when the Jellyfin rows appear after another row — and the new card inherits the old
   card's focus state and callbacks, so OK could open the wrong item.
 
 ## Licences

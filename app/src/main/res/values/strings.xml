@@ -15,7 +15,6 @@
     <string name="row_continue">Continue watching</string>
     <string name="row_nextup">Next up</string>
     <string name="row_recent">Recently added</string>
-    <string name="row_games">Games</string>
     <string name="row_apps">Apps</string>
 
     <string name="remaining">%1$s left</string>

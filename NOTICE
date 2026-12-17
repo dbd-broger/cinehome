@@ -16,5 +16,4 @@
 ## Not bundled
 
 CineHome talks to your own Jellyfin server and launches the apps you already
-have installed. It does not include or redistribute Wholphin, Moonlight or any
-streaming client.
+have installed. It does not include or redistribute Wholphin or any other app.

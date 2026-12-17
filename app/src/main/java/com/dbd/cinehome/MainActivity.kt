@@ -525,7 +525,6 @@ class MainActivity : Activity() {
             }
             action == "settings" -> openSettingsOverlay()
             action == "tv_settings" -> openTvSettings(this)
-            action == "moonlight" -> openMoonlight(this)
             action == "wholphin" -> openWholphin(this)
             action == "none" -> Unit
             action.startsWith("app:") -> launchPackage(this, action.removePrefix("app:"))
@@ -3092,25 +3091,6 @@ private fun openWholphin(context: Context) {
         runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     } else {
         Toast.makeText(context, "Wholphin", Toast.LENGTH_SHORT).show()
-    }
-}
-
-/** Artemis (Amlogic HEVC-fix build) replaced Moonlight; fall back to the stock Artemis/Moonlight packages. */
-private val MOONLIGHT_PACKAGES = listOf("com.limelight.noirdebug", "com.limelight.noir", "com.limelight")
-
-private fun openMoonlight(context: Context) {
-    for (pkg in MOONLIGHT_PACKAGES) {
-        val direct = Intent()
-            .setComponent(ComponentName(pkg, "com.limelight.PcView"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(direct) }.isSuccess) return
-        val launch = context.packageManager.getLeanbackLaunchIntentForPackage(pkg)
-            ?: context.packageManager.getLaunchIntentForPackage(pkg)
-        if (launch != null &&
-            runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-        ) {
-            return
-        }
     }
 }
 
