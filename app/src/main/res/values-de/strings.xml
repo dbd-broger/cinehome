@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CineHome</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_settings">Einstellungen</string>
+    <string name="all_apps">Alle Apps</string>
+    <string name="now_playing">LÄUFT GERADE</string>
+    <string name="play_or_pause">Abspielen oder pausieren</string>
+    <string name="skip_previous">Vorheriger Titel</string>
+    <string name="skip_next">Nächster Titel</string>
+    <string name="open_playing_app">App öffnen, die gerade läuft</string>
+
+    <string name="row_continue">Weiterschauen</string>
+    <string name="row_nextup">Als Nächstes</string>
+    <string name="row_recent">Zuletzt hinzugefügt</string>
+    <string name="row_games">Spiele</string>
+    <string name="row_apps">Apps</string>
+
+    <string name="remaining">%1$s übrig</string>
+    <string name="loading">Lädt…</string>
+    <string name="server_unreachable">Server nicht erreichbar</string>
+    <string name="nothing_here">Noch nichts vorhanden</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_tv_settings">TV-Einstellungen</string>
+    <string name="settings_change_server">Jellyfin-Server / anmelden</string>
+    <string name="settings_refresh">Bibliothek aktualisieren</string>
+    <string name="settings_reload_apps">Apps neu laden</string>
+    <string name="settings_close">Schließen</string>
+
+    <string name="app_add_dock">Zum Dock hinzufügen</string>
+    <string name="app_remove_dock">Aus dem Dock entfernen</string>
+    <string name="app_reorder_dock">Im Dock verschieben</string>
+    <string name="app_info">App-Infos</string>
+    <string name="dock_move_hint">◀  %1$s  ▶</string>
+    <string name="dock_move_toast">Links / Rechts verschieben · OK fertig</string>
+    <string name="dock_added">Zum Dock hinzugefügt</string>
+    <string name="dock_removed">Aus dem Dock entfernt</string>
+
+    <string name="setup_title">Jellyfin verbinden</string>
+    <string name="setup_server">Serveradresse</string>
+    <string name="setup_user">Benutzername</string>
+    <string name="setup_pass">Passwort</string>
+    <string name="setup_connect">Verbinden</string>
+    <string name="setup_back">Zurück</string>
+    <string name="setup_searching">Jellyfin-Server wird gesucht…</string>
+    <string name="setup_found">Server gefunden: %1$s</string>
+    <string name="setup_none">Kein Server gefunden. Adresse eingeben.</string>
+    <string name="setup_error">Anmeldung fehlgeschlagen: %1$s</string>
+    <string name="setup_note">Das Token wird verschlüsselt auf diesem TV gespeichert. Sonst wird nichts kontaktiert.</string>
+    <string name="setup_quickconnect">Quick Connect</string>
+    <string name="setup_qc_instructions">Öffne %1$s im Browser und gib diesen Code unter Quick Connect ein:</string>
+    <string name="setup_qc_waiting">Warte auf Bestätigung…</string>
+    <string name="setup_qc_cancel">Abbrechen</string>
+    <string name="setup_qc_disabled">Quick Connect ist auf diesem Server nicht aktiviert.</string>
+    <string name="setup_qc_failed">Quick Connect fehlgeschlagen. Nochmal versuchen.</string>
+</resources>

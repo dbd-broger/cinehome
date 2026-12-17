@@ -1,0 +1,20 @@
+# Third-party notices
+
+## Bundled in the APK
+
+- **Material TV Launcher** UI design and View components (`ButtonGroup`, `CookieDrawable`,
+  `EqualizerBadge`, `Focus`, `Motion`, `WavyProgress`, `MediaListener`, `MediaResume`,
+  and dynamic color palette integration) adapted from
+  [0xRampey/material-tv-launcher](https://github.com/0xRampey/material-tv-launcher),
+  licensed under the Apache License 2.0.
+- **material-color-utilities** (https://github.com/material-foundation/material-color-utilities),
+  licensed under the Apache License 2.0.
+- **Google Sans Flex** typeface, variable TTF (https://github.com/googlefonts/googlesans-flex).
+  Licensed under the SIL Open Font License 1.1; see `app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`.
+- **OkHttp**, **Kotlin Coroutines**, **AndroidX Security Crypto**: Apache License 2.0.
+
+## Not bundled
+
+CineHome talks to your own Jellyfin server and launches the apps you already
+have installed. It does not include or redistribute Wholphin, Moonlight or any
+streaming client.

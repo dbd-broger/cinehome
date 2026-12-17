@@ -1,0 +1,15 @@
+<resources>
+    <style name="Theme.CineHome" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#FF141218</item>
+        <item name="android:windowDisablePreview">false</item>
+        <!-- Explicitly opaque: some firmware renders DeviceDefault translucent, which leaves the
+             previous app or an HDMI picture on screen behind Home. -->
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSwipeToDismiss">false</item>
+        <item name="android:spotShadowAlpha">0.55</item>
+        <item name="android:ambientShadowAlpha">0.25</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
