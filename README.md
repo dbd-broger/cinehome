@@ -8,9 +8,7 @@ makes is to the Jellyfin server you configure.
 
 ## Screenshots
 
-![CineHome home screen](docs/screenshots/home.png)
-
-![Film backdrop on focus](docs/screenshots/backdrop.png)
+![CineHome home screen with a film backdrop behind the focused poster](docs/screenshots/home.png)
 
 ## Features
 
