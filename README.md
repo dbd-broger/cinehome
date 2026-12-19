@@ -1,222 +1,346 @@
 # CineHome
 
-A cinematic Android TV home screen built around **watching films from your own
-Jellyfin server**.
+A fast, tracker-free **Material 3 Expressive home screen for Android TV**, built around
+watching films from your own **Jellyfin** server.
 
-Open source (MIT), no analytics, no ads, no crash reporting. The only network
-call it ever makes is to the Jellyfin server you configure.
+Open source (MIT), no analytics, no ads, no crash reporting. The only network call it ever
+makes is to the Jellyfin server you configure.
 
-## What you see
+## Screenshots
 
-Material 3 Expressive layout (adapted from
-[0xRampey/material-tv-launcher](https://github.com/0xRampey/material-tv-launcher),
-Apache 2.0) built with pure Android Views for fluid 60 fps motion:
+![CineHome home screen](docs/screenshots/home.png)
 
-- **Dynamic colors & drifting shape** — the background gradient, morphing
-  scalloped shape, top navigation pills, Now Playing card, and focus glow
-  re-tint smoothly to the focused app or film using Google's
-  `material-color-utilities`. Focusing the **player** takes the colour from the
-  playing track's **cover** (its dominant colour), not from the Spotify app
-  icon.
-- **Film backdrop** — focusing a Jellyfin tile cross-fades in that item's
-  backdrop art behind the UI (light theme-tinted scrim for readability, the
-  scalloped shape hides while art is visible); the dark aurora also carries a
-  subtle vignette and static film grain. The backdrops of all row items are
-  preloaded in the background and cached on disk, so they appear instantly.
-- **Top bar** — Google Sans Flex clock (weight follows the time of day),
-  localized date, and a segmented pill strip for **Home**, **Apps**, and
-  **Settings** (TV settings, Jellyfin server / Quick Connect, refresh).
-- **Weiterschauen (Continue watching)** — middle-left Jellyfin resume row
-  with artwork, progress bar and direct Wholphin handoff (OK resumes; hold OK
-  or Menu opens details). The focused title and time left appear in the row
-  header.
-- **Zuletzt hinzugefügt (Recently added)** — a full-width row of ten Jellyfin
-  posters below the middle zone, all visible at once. Minimal Material look: no
-  captions, the focused title appears in the header. OK opens the item's page
-  in Wholphin; hold OK or Menu plays it from the start.
-- **Now Playing** — middle-right pill card showing active or recently played
-  media with artwork, wavy progress bar and transport buttons. **OK on the card
-  opens the app that is playing** (Spotify, YouTube, …); the buttons are
-  ⏮ previous (restarts the track, press again for the previous one), ⏯ play/pause
-  and ⏭ next, driven by media keys so every player responds. Requires
-  notification listener permission: `cmd notification allow_listener
-  com.dbd.cinehome/com.dbd.cinehome.MediaListener`.
-- **Dock & Apps page** — floating rounded tonal dock at the bottom with
-  spring focus scale, concentric focus ring, neighbor shifting, equalizer
-  badge for the playing app, and an **All apps** grid on the Apps tab.
+![Film backdrop on focus](docs/screenshots/backdrop.png)
 
-## What OK does
+## Features
+
+- **Jellyfin rows** — *Continue watching* (resume first, then Next up, at most two items) and
+  *Recently added* (ten posters, all visible at once), loaded straight from your server.
+- **Film backdrops** — focusing a Jellyfin tile cross-fades in that item's backdrop art
+  behind the UI; the backdrops of all row items are preloaded and cached on disk, so they
+  appear instantly and also at boot while the server is unreachable.
+- **Dynamic colours & drifting shape** — background gradient, morphing scalloped shape, top
+  navigation pills, Now Playing card and focus glow re-tint smoothly to the focused app or
+  film using Google's `material-color-utilities`.
+- **Now Playing card** — shows active or recently played media with cover art, a wavy
+  progress bar and transport buttons; OK on the card opens the app that is playing.
+- **Dock & Apps page** — floating rounded tonal dock with spring focus scale, concentric
+  focus ring, HDMI input tiles for connected consoles, and an *All apps* grid on the Apps
+  tab. Long-press an app (or Menu) for dock order, hiding and app info.
+- **Fast by design** — pure Android Views (no Jetpack Compose runtime), event-driven redraws,
+  programmatic UI. Measured on a low-end Amlogic TV box while navigating with the D-pad:
+  0.33 % janky frames (`dumpsys gfxinfo`).
+- **English and German** UI strings.
+
+## What a click does
 
 | Row | OK | Hold OK (or Menu) |
 |---|---|---|
-| Continue watching / Next up | resume in Wholphin at the saved position | open the item's page |
-| Recently added | open the item's page in Wholphin | play from the start |
-| Apps / dock | open the app | — |
+| Continue watching / Next up | resume the film in your player app at the saved position | open the item |
+| Recently added | open the item in your player app | play it from the start |
+| Apps / dock | open the app | app options (dock, info) |
 
-Playback itself is Wholphin's job; CineHome only hands it Wholphin's documented
-intents:
+Playback is not part of CineHome: it hands the item to a player app you already have
+installed. CineHome supports two, in this order:
 
-- resume: action `com.github.damontecres.wholphin.PLAYBACK` with extras `itemId`
-  (string) and `position` (long, milliseconds) — this is the form that actually
-  starts playback;
-- details: `android.intent.action.VIEW` with extra `itemId`.
+1. **Wholphin** (`com.github.damontecres.wholphin`) — recommended. CineHome uses its
+   documented intents (`com.github.damontecres.wholphin.PLAYBACK` with `itemId`/`position`,
+   and `wholphin://play|view?itemId=…`), so tapping a film starts exactly that film.
+2. **Jellyfin for Android TV** (`org.jellyfin.androidtv`) — the official client. It has no
+   per-item deep link, so CineHome just opens the app on its home screen.
+3. Neither installed → CineHome shows a short hint that a Jellyfin player app is needed.
 
-If the explicit action cannot be started, CineHome falls back to
-`wholphin://play?itemId=…&position=…` and then to simply opening Wholphin.
+A different player package can be forced with `"player": "<package>"` in `config.json`
+(only its launch intent is used).
 
-## Privacy
+## Requirements
 
-- No INTERNET use except the Jellyfin host you type in.
-- The access token is stored encrypted with an Android Keystore key.
-- No third-party services, no identifiers, no background polling.
-- The offline row cache is app-private metadata only; image URLs are stored without the
-  access token and re-signed on load.
-- Backdrop images of the current row items are kept in app-private storage (`files/backdrops`)
-  so they show instantly at boot and while the server is unreachable. File names are the item
-  id plus a hash of the image URL without the access token — the token is never stored there.
-  The directory is capped at 30 MB and cleared on sign-out or server change.
-- `config.json` (dock order, remote buttons) never leaves the device.
-
-## Build
-
-Needs JDK 17+ and Android SDK platform 34.
-
-```bash
-export ANDROID_HOME=$HOME/Android/Sdk
-echo "sdk.dir=$ANDROID_HOME" > local.properties
-./gradlew assembleRelease
-```
-
-The APK lands in `app/build/outputs/apk/release/app-release.apk` (about 22 MB).
+- Android TV 12 or newer (API 31+); tested on Android 14.
+- A Jellyfin server (10.9+ recommended) reachable from the TV.
+- A player app: **Wholphin** (recommended) or **Jellyfin for Android TV**.
 
 ## Install
 
-```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell am start -n com.dbd.cinehome/.MainActivity
-```
+Download `CineHome-vX.Y.Z.apk` from the [Releases](../../releases) page, then sideload it:
 
-To make it Home:
+- **Downloader app** (on the TV): enter the APK URL.
+- **ADB over the network**:
+
+  ```bash
+  adb connect <tv-ip>:5555
+  adb install -r CineHome-v1.0.0.apk
+  ```
+
+The release APK is signed with the project's release key. Updates built from the same key
+install over it without losing settings.
+
+### Make it the Home screen
 
 ```bash
 adb shell cmd package set-home-activity com.dbd.cinehome/.MainActivity
 adb shell dumpsys activity activities | grep mFocusedApp   # must show com.dbd.cinehome
 ```
 
-Only then disable or remove the previous launcher.
+Without ADB: press Home and choose **CineHome**, or pick it under *Settings → Apps → Default
+apps* (the exact path depends on the firmware). Only disable or remove the previous launcher
+after CineHome is set, otherwise you can end up without a home screen.
 
 ## First run
 
-CineHome opens a setup screen: server address, username, password, and a
-**Quick Connect** button. Quick Connect shows a six-digit code; open the
-server's web UI in a browser, sign in, enter the code under *Quick Connect*, and
-the TV signs itself in without any password being typed on the remote. The
-server must have Quick Connect enabled (Dashboard → General). The server address
-can be prefilled from `config.json`; server discovery (UDP 7359) is attempted
-when the field is empty.
+CineHome opens a setup screen: server address, username, password, and a **Quick Connect**
+button. Quick Connect shows a six-digit code; open the server's web UI in a browser, sign in,
+enter the code under *Quick Connect*, and the TV signs itself in without typing a password on
+the remote. The server must have Quick Connect enabled (Dashboard → General). The server
+address can be prefilled from `config.json`; LAN discovery (UDP 7359) is attempted when the
+field is empty.
 
-## Configure
+The Jellyfin access token is stored encrypted with an Android Keystore key.
 
-`config.json` in the app's external files directory
-(`/sdcard/Android/data/com.dbd.cinehome/files/config.json`):
+## Optional permissions
 
-```json
-{
-  "jellyfin": { "url": "http://192.168.1.50:8096" },
-  "backdrop_blur_dp": 3,
-  "dock": [
-    "com.github.damontecres.wholphin",
-    "org.smarttube.stable",
-    "com.spotify.tv.android",
-    "com.android.vending"
-  ],
-  "hidden_apps": ["com.simplekeyboardtv.ime"]
-}
-```
+CineHome works without these; both are granted in the TV's settings or via ADB.
 
-Push it, or send it as a broadcast (base64 avoids shell quoting problems):
+- **Notification access** — required for the *Now Playing* card (CineHome only reads the
+  active media session, not notification content).
+
+  ```bash
+  adb shell cmd notification allow_listener com.dbd.cinehome/com.dbd.cinehome.MediaListener
+  ```
+
+  On the TV: *Settings → Apps → Special app access → Notification access → CineHome*.
+
+- **Usage access** — lets the dock order installed TV apps by recent use instead of
+  alphabetically.
+
+  ```bash
+  adb shell appops set com.dbd.cinehome GET_USAGE_STATS allow
+  ```
+
+  On the TV: *Settings → Apps → Special app access → Usage access → CineHome*.
+
+## Configure with `config.json`
+
+All settings are optional. `config.json` lives in the app's external files directory
+(`/sdcard/Android/data/com.dbd.cinehome/files/config.json`). Push it, or send it as a
+broadcast (base64 avoids shell quoting problems; this also reloads the Home screen):
 
 ```bash
 adb push config.json /sdcard/Android/data/com.dbd.cinehome/files/config.json
 adb shell am broadcast -a com.dbd.cinehome.CONFIG --es b64 "$(base64 -w0 config.json)"
 ```
 
-- `dock` — packages pinned to the bottom band, in order. Missing apps are skipped.
-- `backdrop_blur_dp` — blur radius of the artwork behind Home, in dp. The default is 0
-  (completely sharp, and the cheapest to draw); 34 was the original heavy blur. Anything
-  above 0 re-enables the runtime blur and costs frame time.
-- `hidden_apps` — packages that never appear as tiles.
-- Apps not in `dock` appear in the Apps row.
-
-## Remote buttons
-
-CineHome takes over the buttons the box delivers to the focused app. The mapping lives in
-`config.json` under `keys`, by Android keycode name:
-
 ```json
-"keys": {
-  "KEYCODE_CHANNEL_UP": "row_up",
-  "KEYCODE_CHANNEL_DOWN": "row_down",
-  "KEYCODE_BOOKMARK": "settings",
-  "KEYCODE_TV_INPUT": "tv_settings"
+{
+  "jellyfin": { "url": "http://192.168.1.50:8096" },
+  "dock": [
+    "com.github.damontecres.wholphin",
+    "org.smarttube.stable",
+    "com.spotify.tv.android"
+  ],
+  "hidden_apps": ["com.example.unwanted"],
+  "player": "com.github.damontecres.wholphin",
+  "keys": {
+    "KEYCODE_CHANNEL_UP": "row_up",
+    "KEYCODE_CHANNEL_DOWN": "row_down",
+    "KEYCODE_BOOKMARK": "settings",
+    "KEYCODE_TV_INPUT": "tv_settings",
+    "KEYCODE_STEM_1": "app:com.github.damontecres.wholphin"
+  }
 }
 ```
 
-Actions: `row_up`, `row_down`, `settings` (CineHome menu), `tv_settings`,
-`wholphin`, `none`, or `app:<package>`.
+- `jellyfin.url` — prefills the server address on the setup screen.
+- `dock` — packages pinned to the bottom dock, in order; missing apps are skipped. If
+  omitted (or set to an empty list), the dock is built automatically from the installed
+  launchable TV apps: ordered by recent use when usage access is granted, otherwise
+  alphabetically by app name, capped at six tiles. Reordering the dock in the UI saves the
+  new order (the app's own storage wins over `config.json` until the file is pushed again or
+  sent via the broadcast).
+- `hidden_apps` — packages that never appear as tiles. Empty by default.
+- `player` — package name of the player app to use instead of the automatic choice
+  (Wholphin, then Jellyfin for Android TV).
+- `keys` — see below.
 
-On this box (Homatics Box R 4K Plus, B21 remote) the following buttons are **not** delivered
-to any app, so they cannot be remapped from a launcher:
+Unknown keys are ignored, so a config from an older or newer version does not break anything.
 
-| Button | Key | Who takes it |
-|---|---|---|
-| YouTube | `NES_SHORTCUT_04` | the vendor system app `TvGlobalKeyHandler`, which starts the stock YouTube app |
-| Prime Video | `NES_SHORTCUT_02` | same app, starts Prime Video |
-| TV | `GUIDE` | same app, starts the vendor Live TV app |
-| Netflix | `STEM_1` | intercepted by the box; the vendor starts Netflix with an explicit intent |
-| Input/source | `TV_INPUT` | the framework routes it to `com.google.android.tv`, which is not installed |
-| Mic | `ASSIST` | the framework's assist key; with no voice service set it does nothing |
+### Remote buttons
 
-Re-enabling the corresponding stock app is the only way to make the first three work again.
-CineHome also declares `com.netflix.action.NETFLIX_KEY_START` so it would catch the Netflix
-button if the box ever sent that action as an open intent; today it does not.
+CineHome only sees keys the TV delivers to the focused app. Map them by Android keycode
+name in `config.json` under `keys` (keycode name or numeric code). Defaults:
 
-For the Input button a companion app providing
-`com.google.android.tv/.receiver.GlobalKeyReceiver` would receive `KEYCODE_TV_INPUT`, but it
-means squatting on a Google package name and would clash with the real app. It was considered
-and deliberately not used on this box.
+| Key | Default action |
+|---|---|
+| `KEYCODE_CHANNEL_UP` | `row_up` — move focus one row up |
+| `KEYCODE_CHANNEL_DOWN` | `row_down` — move focus one row down |
+| `KEYCODE_BOOKMARK` | `settings` — open the CineHome menu |
+| `KEYCODE_TV_INPUT` | `tv_settings` — open the TV settings |
 
-## Performance
+Actions: `row_up`, `row_down`, `settings` (CineHome menu), `tv_settings`, `player` (open the
+Jellyfin player app; `wholphin` is accepted as an alias), `none`, or `app:<package>` to
+launch any app.
 
-Built directly on Android Views (no Jetpack Compose runtime) with a hardware-layered
-drifting shape, debounced dynamic palette extraction, and AOT compilation
-(`adb shell cmd package compile -m speed -f com.dbd.cinehome`).
+Many vendor remotes handle dedicated app buttons (YouTube, Netflix, …) in a system service
+before any app sees them, so those cannot be remapped from a launcher. `keys` only affects
+buttons that actually reach CineHome.
 
-Measured on the Homatics Box R 4K Plus with `dumpsys gfxinfo` while navigating with the D-pad:
+## Privacy
 
-| | original Compose | Material Views |
-|---|---|---|
-| Janky frames | 98.6 % | **0.33 %** (1 / 306 frames) |
-| 90th percentile | 300 ms | **30 ms** |
-| GPU per frame | 31 ms | **12 ms** |
+- No network traffic except to the Jellyfin host you configure.
+- No analytics, ads, crash reporting, identifiers or background polling.
+- The Jellyfin token is encrypted at rest with an Android Keystore key.
+- The offline row cache (`files/jellyfin_cache.json`) is app-private metadata (titles,
+  progress, image URLs stored without the access token and re-signed on load).
+- Backdrop images of the current row items are kept in app-private storage (`files/backdrops`,
+  capped at 30 MB, cleared on sign-out or server change). File names are the item id plus a
+  hash of the token-free image URL.
+- `config.json` stays on the device.
+
+## Building from source
+
+Needs JDK 17 and the Android SDK with platform 34.
+
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=$HOME/Android/Sdk
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew assembleRelease
+```
+
+The APK lands in `app/build/outputs/apk/release/app-release.apk` (about 1.3 MB with R8
+shrinking).
+
+### Signing
+
+The release build signs with a release keystore if one is configured, in this order:
+
+1. Environment variables (what CI uses):
+
+   ```bash
+   export CINEHOME_KEYSTORE=/path/to/cinehome-release.jks
+   export CINEHOME_KEYSTORE_PASSWORD=…
+   export CINEHOME_KEY_ALIAS=cinehome
+   export CINEHOME_KEY_PASSWORD=…
+   ```
+
+2. A `keystore.properties` file with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`,
+   read from the path given by `-Pcinehome.keystoreProperties=/path/to/keystore.properties`,
+   or from `~/.config/cinehome-release/keystore.properties` if it exists.
+
+3. Otherwise the build **falls back to the debug signing key** and prints a warning. The APK
+   installs fine for personal use, but you cannot publish it or update it with a
+   release-signed build later.
+
+No keystore or password is ever committed; `.gitignore` excludes `*.jks`, `*.keystore`,
+`*.p12` and `keystore.properties`.
+
+### Creating a release keystore
+
+```bash
+keytool -genkeypair -keystore cinehome-release.jks -storetype PKCS12 \
+  -alias cinehome -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CineHome"
+```
+
+Keep the keystore and its passwords safe: Android only accepts updates signed with the same
+key.
+
+## Releasing
+
+1. Bump `versionName` / `versionCode` in `app/build.gradle.kts`.
+2. Commit, then push a tag:
+
+   ```bash
+   git tag -a v1.0.0 -m "CineHome 1.0.0"
+   git push origin v1.0.0
+   ```
+
+3. The **Release** workflow (`.github/workflows/release.yml`) builds the signed APK on
+   GitHub's runners, verifies its signature, renames it to `CineHome-<tag>.apk`, attaches it
+   to a GitHub Release with auto-generated notes, and uploads it as a workflow artifact.
+
+The workflow needs four repository secrets: `CINEHOME_KEYSTORE_BASE64` (base64 of the `.jks`),
+`CINEHOME_KEYSTORE_PASSWORD`, `CINEHOME_KEY_ALIAS` and `CINEHOME_KEY_PASSWORD`.
+
+Every push to `main` and every pull request runs the **Build** workflow
+(`.github/workflows/build.yml`), which builds a debug-signed release APK to catch breakage
+early.
 
 ## Known limits
 
-- The rows are cached in app-private storage (`files/jellyfin_cache.json`) after every successful
-  fetch, so *Weiterschauen* and *Zuletzt hinzugefügt* appear immediately at boot and stay on screen
-  when the Jellyfin server is unreachable; the live fetch replaces them as soon as it answers. The
-  cache holds metadata only (titles, progress, image URLs without the access token), so it does not
-  work as an offline player — playback still goes through Wholphin and the server.
-- Each refresh runs three requests (resume, Next up, recently added); there is no pagination. The
-  merged *Weiterschauen* row shows at most 2 items (resume first, then Next up), *Zuletzt
-  hinzugefügt* at most 10, and the requests ask for at most 24 / 24 / 10 items regardless of
-  library size.
+- Playback, transcoding and media metadata are handled by your Jellyfin server and player
+  app; CineHome is only the launcher and the library rows.
+- Each refresh runs three requests (resume, Next up, recently added); there is no pagination.
+  The *Continue watching* row shows at most 2 items, *Recently added* at most 10, and the
+  requests ask for at most 24 / 24 / 10 items regardless of library size.
+- The rows are cached, but the cache holds metadata only and is not an offline player.
 - Backdrops are preloaded one at a time in the background about 1.5 s after the rows render
-  (about 50 MB of prepared RGB_565 full-screen bitmaps in RAM for all 12 items). Focused tiles
-  never wait for the preload queue; disk files of items no longer in the rows are pruned only
-  after a successful live refresh.
+  (about 50 MB of prepared RGB_565 full-screen bitmaps in RAM for all 12 items). Disk files
+  of items no longer in the rows are pruned after a successful live refresh.
+- Jellyfin for Android TV has no per-item deep link, so with that app a click only opens the
+  app; the item has to be picked there. Wholphin supports deep links and is recommended.
 
 ## Licences
 
-MIT for the code; see `NOTICE` for the bundled Outfit font (SIL OFL 1.1) and
-the Apache-2.0 dependencies.
+MIT for CineHome's own code; see [`LICENSE`](LICENSE). [`NOTICE`](NOTICE) lists the bundled
+third-party components: Material TV Launcher View components and material-color-utilities
+(Apache-2.0), the subsetted Google Sans Flex typeface (SIL OFL 1.1), OkHttp, Kotlin
+coroutines and AndroidX Security Crypto (Apache-2.0).
+
+---
+
+## Für Freunde / Kurzanleitung
+
+CineHome ist ein schlanker, tracker-freier Startbildschirm für Android TV, der Filme von
+deinem eigenen **Jellyfin**-Server direkt auf den Homescreen holt.
+
+**Was du brauchst**
+
+- Android TV 12 oder neuer (getestet auf Android 14).
+- Einen Jellyfin-Server, den der TV im Netz erreichen kann.
+- Eine Player-App: **Wholphin** (empfohlen, springt direkt zum Film) oder **Jellyfin für
+  Android TV** (offizielle App, öffnet nur die App selbst).
+
+**Installation**
+
+1. Auf der Releases-Seite `CineHome-vX.Y.Z.apk` herunterladen.
+2. Auf dem TV mit der **Downloader**-App die APK-URL eingeben und installieren – oder per ADB:
+
+   ```bash
+   adb connect <TV-IP>:5555
+   adb install -r CineHome-v1.0.0.apk
+   ```
+
+3. Als Startbildschirm festlegen: *Home*-Taste drücken und **CineHome** wählen (oder unter
+   *Einstellungen → Apps → Standard-Apps*). Per ADB:
+
+   ```bash
+   adb shell cmd package set-home-activity com.dbd.cinehome/.MainActivity
+   ```
+
+   Die alte Launcher-App erst deaktivieren, wenn CineHome als Home läuft.
+
+**Erster Start**
+
+Serveradresse (oder „Suchen"), Benutzername/Passwort oder **Quick Connect** (Code im
+Browser auf dem Jellyfin-Server unter *Quick Connect* eingeben). Quick Connect muss auf dem
+Server aktiviert sein.
+
+**Optional**
+
+- *Läuft gerade*-Karte: Benachrichtigungszugriff erlauben – per ADB:
+  `adb shell cmd notification allow_listener com.dbd.cinehome/com.dbd.cinehome.MediaListener`
+  oder in den TV-Einstellungen unter *Apps → Spezial-App-Zugriff → Benachrichtigungszugriff*.
+- Dock-Reihenfolge nach zuletzt verwendeten Apps: Nutzungsdaten-Zugriff erlauben – per ADB:
+  `adb shell appops set com.dbd.cinehome GET_USAGE_STATS allow`.
+
+**Dock / Apps anpassen**
+
+Im Dock oder Apps-Tab lange auf eine App drücken (oder Menü) → *In Dock verschieben* /
+*Aus Dock entfernen* / *Zum Dock hinzufügen*. Alternativ `config.json` ins Verzeichnis
+`/sdcard/Android/data/com.dbd.cinehome/files/` legen (Beispiel siehe oben) – dort lassen sich
+auch Dock (`dock`), ausgeblendete Apps (`hidden_apps`), Sondertasten (`keys`) und die
+Player-App (`player`) einstellen.
+
+**Datenschutz**
+
+Keine Werbung, kein Tracking, keine Absturzberichte. CineHome spricht ausschließlich mit
+deinem Jellyfin-Server; das Anmelde-Token liegt verschlüsselt auf dem Gerät.
