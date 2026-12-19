@@ -92,6 +92,7 @@ class MainActivity : Activity() {
         private const val APP_MARGIN = 9
         private const val DOCK_SIZE = 6
         private const val MAX_PINNED_DOCK = 8
+        private const val CONTINUE_LIMIT = 2
         private const val REMEMBER_MS = 6 * 3_600_000L
         private const val RESUME_CHECK_MS = 1500L
         /** Palette cross-fade: short enough to feel instant, long enough to avoid a hard cut. */
@@ -880,7 +881,7 @@ class MainActivity : Activity() {
                 val snap = JellyfinCache.load(this@MainActivity, url, uid, prefs.token)
                 if (snap != null) {
                     if (continueItems.isEmpty() && snap.continueItems.isNotEmpty()) {
-                        continueItems = snap.continueItems
+                        continueItems = snap.continueItems.take(CONTINUE_LIMIT)
                         renderContinueRow()
                     }
                     if (recentItems.isEmpty() && snap.recentItems.isNotEmpty()) {
@@ -901,7 +902,7 @@ class MainActivity : Activity() {
                 val merged = buildList {
                     for (item in resumeResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
                     for (item in nextResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
-                }
+                }.take(CONTINUE_LIMIT)
                 if (merged != continueItems || continueRow.childCount == 0) {
                     continueItems = merged
                     renderContinueRow()

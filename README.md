@@ -198,8 +198,10 @@ Measured on the Homatics Box R 4K Plus with `dumpsys gfxinfo` while navigating w
   when the Jellyfin server is unreachable; the live fetch replaces them as soon as it answers. The
   cache holds metadata only (titles, progress, image URLs without the access token), so it does not
   work as an offline player — playback still goes through Wholphin and the server.
-- Each refresh runs three requests (resume, Next up, recently added); there is no pagination, so
-  each row is capped at 24 / 24 / 10 items regardless of library size.
+- Each refresh runs three requests (resume, Next up, recently added); there is no pagination. The
+  merged *Weiterschauen* row shows at most 2 items (resume first, then Next up), *Zuletzt
+  hinzugefügt* at most 10, and the requests ask for at most 24 / 24 / 10 items regardless of
+  library size.
 
 ## Licences
 
