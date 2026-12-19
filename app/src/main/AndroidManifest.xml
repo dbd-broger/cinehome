@@ -27,6 +27,7 @@
             <action android:name="android.service.dreams.DreamService" />
         </intent>
         <package android:name="com.github.damontecres.wholphin" />
+        <package android:name="org.jellyfin.androidtv" />
     </queries>
 
     <application
@@ -53,13 +54,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <!-- The box's own key handler starts Netflix with this action. Claiming it lets the
-                 remote's Netflix button open the app configured in config.json instead. -->
-            <intent-filter>
-                <action android:name="com.netflix.action.NETFLIX_KEY_START" />
-                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

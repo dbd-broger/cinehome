@@ -9,7 +9,7 @@ import java.io.File
 
 /**
  * Last successfully loaded Jellyfin rows, kept in app-private storage so the home screen shows
- * Weiterschauen and Zuletzt hinzugefügt immediately at boot (before Tailscale/Wi-Fi is up) and
+ * Weiterschauen and Zuletzt hinzugefügt immediately at boot (before the network is up) and
  * keeps them when the server cannot be reached. The live fetch always replaces them right after.
  *
  * Only metadata is stored. Image URLs are written without the access token and re-signed with the

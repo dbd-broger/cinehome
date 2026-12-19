@@ -267,7 +267,7 @@ final class AuroraBackground extends Drawable {
             drawBackdrop(canvas, backdrop, (int) (backdropFade * 255f));
         }
         // Static, anchored film grain: one textured full-screen draw, never animated. The
-        // extra full-screen pass costs ~5 ms of fill rate on the box's GPU, so it is only
+        // extra full-screen pass costs ~5 ms of fill rate on a weak TV GPU, so it is only
         // painted while the background is settled; during a cross-fade the grain disappears
         // for a few frames, which is invisible at 4% alpha.
         boolean settled = (previous == null || fade >= 1f) && backdropAnimator == null;

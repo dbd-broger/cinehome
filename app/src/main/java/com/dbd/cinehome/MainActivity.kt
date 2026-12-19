@@ -122,7 +122,6 @@ class MainActivity : Activity() {
         private const val JELLYFIN_SEED = 0xFF00A4DC.toInt()
         /** Distinct seed for the dark, wash-free palette shown while backdrop art loads. */
         private const val JELLYFIN_CALM_SEED = JELLYFIN_SEED xor 0x101010
-        private const val WHOLPHIN = "com.github.damontecres.wholphin"
         private const val YOUTUBE = "com.google.android.youtube.tv"
 
         private val NOT_IN_DOCK = setOf(
@@ -387,7 +386,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (handleNetflixIntent(intent)) return
         pm = packageManager
         prefs = Prefs(this)
         config = ConfigLoader.load(this)
@@ -399,19 +397,11 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (handleNetflixIntent(intent)) return
         config = ConfigLoader.load(this)
         dismissOverlay()
         showHome()
         fillDock()
         refreshJellyfin()
-    }
-
-    private fun handleNetflixIntent(intent: Intent?): Boolean {
-        if (intent?.action != "com.netflix.action.NETFLIX_KEY_START") return false
-        android.util.Log.d("CineHome", "netflix button claimed")
-        launchPackage(this, ConfigLoader.netflixButtonTarget)
-        return true
     }
 
     override fun onResume() {
@@ -517,6 +507,7 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         if (movingDockPkg != null) {
             stopDockReorder()
@@ -579,7 +570,7 @@ class MainActivity : Activity() {
             }
             action == "settings" -> openSettingsOverlay()
             action == "tv_settings" -> openTvSettings(this)
-            action == "wholphin" -> openWholphin(this)
+            action == "player" || action == "wholphin" -> openPlayer(this)
             action == "none" -> Unit
             action.startsWith("app:") -> launchPackage(this, action.removePrefix("app:"))
         }
@@ -930,7 +921,7 @@ class MainActivity : Activity() {
         }
         jellyfinJob = scope.launch {
             // Show the last saved rows first so the home screen is never empty at boot while
-            // Tailscale/Wi-Fi is still coming up. The live fetch below replaces them right after.
+            // the network is still coming up. The live fetch below replaces them right after.
             if (!cacheLoaded) {
                 val snap = JellyfinCache.load(this@MainActivity, url, uid, prefs.token)
                 if (snap != null) {
@@ -982,7 +973,7 @@ class MainActivity : Activity() {
             if (changed) {
                 JellyfinCache.save(this@MainActivity, url, uid, prefs.token, continueItems, recentItems)
             }
-            // At boot the launcher can come up before Tailscale/Wi-Fi is ready: retry a few
+            // At boot the launcher can come up before the network is ready: retry a few
             // times with a growing delay instead of leaving the rows empty until the next resume.
             val failed = resumeResult.isFailure && nextResult.isFailure && recentResult.isFailure
             // Only a successful live answer tells us which backdrops are still in the rows;
@@ -1002,7 +993,7 @@ class MainActivity : Activity() {
         if (foreground) refreshJellyfin()
     }
 
-    /** Any network becoming available (Wi-Fi, Tailscale VPN) reloads the library. */
+    /** Any network becoming available (Wi-Fi, VPN) reloads the library. */
     private val networkRefresh = Runnable {
         if (foreground) refreshJellyfin()
     }
@@ -1088,15 +1079,15 @@ class MainActivity : Activity() {
             }
         }
 
-        // OK opens the item's page in Wholphin; hold OK or Menu plays it from the start.
-        card.setOnClickListener { viewInWholphin(this, item.id) }
+        // OK opens the item's page in the player; hold OK or Menu plays it from the start.
+        card.setOnClickListener { viewInPlayer(this, item.id) }
         card.setOnLongClickListener {
-            playInWholphin(this, item.id, null)
+            playInPlayer(this, item.id, null)
             true
         }
         card.setOnKeyListener { _, keyCode, ev ->
             if (keyCode == KeyEvent.KEYCODE_MENU && ev.action == KeyEvent.ACTION_DOWN) {
-                playInWholphin(this, item.id, null)
+                playInPlayer(this, item.id, null)
                 true
             } else {
                 false
@@ -1307,7 +1298,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // OK = resume in Wholphin; Long-press OK or Menu = details in Wholphin
+        // OK = resume in the player; Long-press OK or Menu = item details
         card.setOnClickListener {
             ringFrame.animate().scaleX(1.0f).scaleY(1.0f)
                 .setInterpolator(Motion.FAST_SPATIAL).setDuration(110)
@@ -1315,15 +1306,15 @@ class MainActivity : Activity() {
                     ringFrame.animate().scaleX(1.07f).scaleY(1.07f)
                         .setInterpolator(Motion.FAST_SPATIAL).setDuration(Motion.FAST_SPATIAL_MS).start()
                 }.start()
-            playInWholphin(this, item.id, item.positionMs)
+            playInPlayer(this, item.id, item.positionMs)
         }
         card.setOnLongClickListener {
-            viewInWholphin(this, item.id)
+            viewInPlayer(this, item.id)
             true
         }
         card.setOnKeyListener { _, keyCode, ev ->
             if (keyCode == KeyEvent.KEYCODE_MENU && ev.action == KeyEvent.ACTION_DOWN) {
-                viewInWholphin(this, item.id)
+                viewInPlayer(this, item.id)
                 true
             } else {
                 false
@@ -1392,8 +1383,8 @@ class MainActivity : Activity() {
             screensavers.add(r.serviceInfo.packageName)
         }
 
-        // 1. Honor pinned dock apps from config.json when present (never drop explicitly pinned
-        // apps like Wholphin even if they also expose a DreamService screensaver).
+        // 1. Honor pinned dock apps from config.json when present (never drop an explicitly
+        // pinned app even if it also exposes a DreamService screensaver).
         if (config.dock.isNotEmpty()) {
             for (pkg in config.dock) {
                 if (out.size >= MAX_PINNED_DOCK) break
@@ -1408,7 +1399,7 @@ class MainActivity : Activity() {
             if (out.isNotEmpty()) return out
         }
 
-        // 2. Fallback: usage-ranked apps (exact material-tv-launcher behavior)
+        // 2. No pinned dock: rank installed TV apps by recent use (matched material-tv-launcher)
         runCatching {
             val usm = getSystemService(UsageStatsManager::class.java) ?: return@runCatching
             val now = System.currentTimeMillis()
@@ -1446,6 +1437,13 @@ class MainActivity : Activity() {
                     rest.add(pkg)
                 }
             }
+            val labels = HashMap<String, String>()
+            for (pkg in rest) {
+                labels[pkg] = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+            }
+            rest.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { labels[it] ?: it })
             for (pkg in rest) {
                 if (out.size >= DOCK_SIZE) break
                 out.add(pkg)
@@ -2562,9 +2560,13 @@ class MainActivity : Activity() {
         val st = if (playing != null) liveState else null
         val state = st?.state ?: PlaybackState.STATE_NONE
         val running = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-        val active = m != null && (running || state == PlaybackState.STATE_PAUSED)
-        if (active && m != null && st != null) rememberMedia(m, st)
-        else if (wasActive) freezeMedia()
+        val active = if (m != null && st != null && (running || state == PlaybackState.STATE_PAUSED)) {
+            rememberMedia(m, st)
+            true
+        } else {
+            false
+        }
+        if (!active && wasActive) freezeMedia()
         wasActive = active
         if (!foreground) return
         if (!active && !showingApps && lastPkg != null &&
@@ -3433,42 +3435,70 @@ private suspend fun discoverJellyfin(): String? = withContext(Dispatchers.IO) {
 }
 
 private const val WHOLPHIN_PKG = "com.github.damontecres.wholphin"
+private const val JELLYFIN_TV_PKG = "org.jellyfin.androidtv"
 
-private fun playInWholphin(context: Context, itemId: String, positionMs: Long?) {
-    val explicit = Intent("com.github.damontecres.wholphin.PLAYBACK")
-        .setComponent(ComponentName(WHOLPHIN_PKG, "$WHOLPHIN_PKG.MainActivity"))
-        .putExtra("itemId", itemId)
-        .apply { if (positionMs != null && positionMs > 0L) putExtra("position", positionMs) }
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (runCatching { context.startActivity(explicit) }.isSuccess) return
+/** Player configured in config.json ("player"), else Wholphin, else Jellyfin for Android TV. */
+private fun playerPackage(context: Context, preferred: String?): String? {
+    val pm = context.packageManager
+    fun installed(pkg: String): Boolean =
+        pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null
+    if (preferred != null && installed(preferred)) return preferred
+    if (installed(WHOLPHIN_PKG)) return WHOLPHIN_PKG
+    if (installed(JELLYFIN_TV_PKG)) return JELLYFIN_TV_PKG
+    return null
+}
 
-    val uri = buildString {
-        append("wholphin://play?itemId=").append(itemId)
-        if (positionMs != null && positionMs > 0L) append("&position=").append(positionMs)
+private fun preferredPlayer(context: Context): String? =
+    playerPackage(context, ConfigLoader.load(context).playerPackage)
+
+private fun playInPlayer(context: Context, itemId: String, positionMs: Long?) {
+    if (preferredPlayer(context) == WHOLPHIN_PKG) {
+        val explicit = Intent("com.github.damontecres.wholphin.PLAYBACK")
+            .setComponent(ComponentName(WHOLPHIN_PKG, "$WHOLPHIN_PKG.MainActivity"))
+            .putExtra("itemId", itemId)
+            .apply { if (positionMs != null && positionMs > 0L) putExtra("position", positionMs) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(explicit) }.isSuccess) return
+
+        val uri = buildString {
+            append("wholphin://play?itemId=").append(itemId)
+            if (positionMs != null && positionMs > 0L) append("&position=").append(positionMs)
+        }
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(view) }.isSuccess) return
     }
-    val view = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (!runCatching { context.startActivity(view) }.isSuccess) openWholphin(context)
+    openPlayer(context)
 }
 
-private fun viewInWholphin(context: Context, itemId: String) {
-    val explicit = Intent(Intent.ACTION_VIEW)
-        .setComponent(ComponentName(WHOLPHIN_PKG, "$WHOLPHIN_PKG.MainActivity"))
-        .putExtra("itemId", itemId)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (runCatching { context.startActivity(explicit) }.isSuccess) return
+private fun viewInPlayer(context: Context, itemId: String) {
+    if (preferredPlayer(context) == WHOLPHIN_PKG) {
+        val explicit = Intent(Intent.ACTION_VIEW)
+            .setComponent(ComponentName(WHOLPHIN_PKG, "$WHOLPHIN_PKG.MainActivity"))
+            .putExtra("itemId", itemId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(explicit) }.isSuccess) return
 
-    val uri = Intent(Intent.ACTION_VIEW, Uri.parse("wholphin://view?itemId=$itemId"))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (!runCatching { context.startActivity(uri) }.isSuccess) openWholphin(context)
+        val uri = Intent(Intent.ACTION_VIEW, Uri.parse("wholphin://view?itemId=$itemId"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(uri) }.isSuccess) return
+    }
+    openPlayer(context)
 }
 
-private fun openWholphin(context: Context) {
-    val launch = context.packageManager.getLeanbackLaunchIntentForPackage(WHOLPHIN_PKG)
-        ?: context.packageManager.getLaunchIntentForPackage(WHOLPHIN_PKG)
+/** Opens the Jellyfin player app. Jellyfin for Android TV has no per-item deep link, so this only launches it. */
+private fun openPlayer(context: Context) {
+    val pkg = preferredPlayer(context)
+    if (pkg == null) {
+        Toast.makeText(context, R.string.player_missing, Toast.LENGTH_LONG).show()
+        return
+    }
+    val launch = context.packageManager.getLeanbackLaunchIntentForPackage(pkg)
+        ?: context.packageManager.getLaunchIntentForPackage(pkg)
     if (launch != null) {
         runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Toast.makeText(context, R.string.player_missing, Toast.LENGTH_LONG).show() }
     } else {
-        Toast.makeText(context, "Wholphin", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.player_missing, Toast.LENGTH_LONG).show()
     }
 }
 

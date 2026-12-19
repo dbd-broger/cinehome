@@ -13,14 +13,10 @@
     <string name="open_playing_app">App öffnen, die gerade läuft</string>
 
     <string name="row_continue">Weiterschauen</string>
-    <string name="row_nextup">Als Nächstes</string>
     <string name="row_recent">Zuletzt hinzugefügt</string>
-    <string name="row_apps">Apps</string>
 
     <string name="remaining">%1$s übrig</string>
     <string name="loading">Lädt…</string>
-    <string name="server_unreachable">Server nicht erreichbar</string>
-    <string name="nothing_here">Noch nichts vorhanden</string>
 
     <string name="settings_title">Einstellungen</string>
     <string name="settings_tv_settings">TV-Einstellungen</string>
@@ -48,11 +44,11 @@
     <string name="setup_found">Server gefunden: %1$s</string>
     <string name="setup_none">Kein Server gefunden. Adresse eingeben.</string>
     <string name="setup_error">Anmeldung fehlgeschlagen: %1$s</string>
-    <string name="setup_note">Das Token wird verschlüsselt auf diesem TV gespeichert. Sonst wird nichts kontaktiert.</string>
     <string name="setup_quickconnect">Quick Connect</string>
     <string name="setup_qc_instructions">Öffne %1$s im Browser und gib diesen Code unter Quick Connect ein:</string>
     <string name="setup_qc_waiting">Warte auf Bestätigung…</string>
-    <string name="setup_qc_cancel">Abbrechen</string>
     <string name="setup_qc_disabled">Quick Connect ist auf diesem Server nicht aktiviert.</string>
     <string name="setup_qc_failed">Quick Connect fehlgeschlagen. Nochmal versuchen.</string>
+
+    <string name="player_missing">Zum Abspielen von Videos Wholphin oder Jellyfin für Android TV installieren.</string>
 </resources>

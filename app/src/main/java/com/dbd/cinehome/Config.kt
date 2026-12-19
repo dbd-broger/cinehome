@@ -11,7 +11,7 @@ data class AppConfig(
     val dock: List<String>,
     val hiddenApps: Set<String>,
     val keys: Map<Int, String>,
-    val backdropBlurDp: Float,
+    val playerPackage: String?,
 )
 
 /**
@@ -27,34 +27,24 @@ data class AppConfig(
  * Shape:
  *   {
  *     "jellyfin": { "url": "http://192.168.1.50:8096" },
- *     "dock": ["com.github.damontecres.wholphin", "org.smarttube.stable"],
- *     "hidden_apps": ["com.simplekeyboardtv.ime"]
+ *     "dock": ["org.example.player", "com.example.tv"],
+ *     "hidden_apps": ["com.example.unwanted"]
  *   }
  */
 object ConfigLoader {
 
-    val defaultDock = listOf(
-        "com.github.damontecres.wholphin",
-        "org.smarttube.stable",
-        "com.spotify.tv.android",
-        "com.android.vending",
-    )
-
-    /** What the remote's Netflix button opens once CineHome claims the vendor's intent. */
-    const val netflixButtonTarget = "com.github.damontecres.wholphin"
-
-    /** Backdrop blur radius in dp; 0 is completely sharp and costs nothing. */
-    const val DEFAULT_BLUR_DP = 0f
+    /** Empty means: build the dock from the installed TV apps (recent use first, when allowed). */
+    val defaultDock: List<String> = emptyList()
 
     /**
      * Remote buttons the launcher takes over, by Android keycode name. Actions: row_up, row_down,
-     * settings (CineHome menu), tv_settings, wholphin, none, or app:<package>.
+     * settings (CineHome menu), tv_settings, player (open the Jellyfin player app), none, or
+     * app:<package>.
      */
     val defaultKeys: Map<Int, String> = mapOf(
         android.view.KeyEvent.KEYCODE_CHANNEL_UP to "row_up",
         android.view.KeyEvent.KEYCODE_CHANNEL_DOWN to "row_down",
         android.view.KeyEvent.KEYCODE_BOOKMARK to "settings",
-        android.view.KeyEvent.KEYCODE_STEM_1 to "app:com.github.damontecres.wholphin",
         android.view.KeyEvent.KEYCODE_TV_INPUT to "tv_settings",
     )
 
@@ -68,9 +58,9 @@ object ConfigLoader {
         val base = parse(text) ?: AppConfig(
             jellyfinUrl = null,
             dock = defaultDock,
-            hiddenApps = setOf("com.simplekeyboardtv.ime"),
+            hiddenApps = emptySet(),
             keys = defaultKeys,
-            backdropBlurDp = DEFAULT_BLUR_DP,
+            playerPackage = null,
         )
         val savedDock = loadSavedDock(context)
         return if (savedDock != null) base.copy(dock = savedDock) else base
@@ -111,7 +101,7 @@ object ConfigLoader {
                 dock = if (hasDock) dock else defaultDock,
                 hiddenApps = o.stringList("hidden_apps").toSet(),
                 keys = keys,
-                backdropBlurDp = o.optDouble("backdrop_blur_dp", DEFAULT_BLUR_DP.toDouble()).toFloat(),
+                playerPackage = o.optStringOrNull("player"),
             )
         }.getOrNull()
     }
