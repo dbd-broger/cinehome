@@ -2155,8 +2155,12 @@ class MainActivity : Activity() {
                 floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, fw, fh, paint)
             paint.shader = null
-            out.prepareToDraw()
-            return out
+            // Move the pixels to GPU memory only: the prepared backdrop is drawn exclusively on
+            // the hardware-accelerated canvas, so the 4 MB software copy would just be a second
+            // resident copy of the same image.
+            val hw = out.copy(Bitmap.Config.HARDWARE, false)
+            out.recycle()
+            return hw
         } catch (_: Throwable) {
             out.recycle()
             return null
