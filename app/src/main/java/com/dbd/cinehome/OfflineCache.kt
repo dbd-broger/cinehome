@@ -20,6 +20,7 @@ object JellyfinCache {
 
     private const val FILE = "jellyfin_cache.json"
     private const val VERSION = 1
+    private const val TAG = "CineHome"
 
     data class Snapshot(
         val continueItems: List<MediaItem>,
@@ -34,7 +35,7 @@ object JellyfinCache {
         withContext(Dispatchers.IO) {
             val text = runCatching { file(context).takeIf { it.exists() }?.readText() }.getOrNull()
                 ?: return@withContext null
-            runCatching {
+            val snap = runCatching {
                 val o = JSONObject(text)
                 if (o.optInt("version", 0) != VERSION) return@runCatching null
                 if (o.optString("server") != server.trimEnd('/')) return@runCatching null
@@ -45,6 +46,16 @@ object JellyfinCache {
                     savedAt = o.optLong("savedAt", 0L),
                 )
             }.getOrNull()
+            if (snap == null) {
+                android.util.Log.d(TAG, "cache miss for $userId on ${server.trimEnd('/')}")
+            } else {
+                android.util.Log.d(
+                    TAG,
+                    "cache hit: ${snap.continueItems.size} continue, ${snap.recentItems.size} recent " +
+                        "rows saved ${(System.currentTimeMillis() - snap.savedAt) / 1000}s ago",
+                )
+            }
+            snap
         }
 
     /** Writes both rows as one atomic snapshot (temp file + rename). Never throws. */
@@ -72,6 +83,10 @@ object JellyfinCache {
                 target.delete()
                 tmp.renameTo(target)
             }
+        }.onSuccess {
+            android.util.Log.d(TAG, "cache saved: ${continueItems.size} continue, ${recentItems.size} recent rows")
+        }.onFailure {
+            android.util.Log.w(TAG, "cache save failed", it)
         }
     }
 
