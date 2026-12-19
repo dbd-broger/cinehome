@@ -1,19 +1,34 @@
 # Third-party notices
 
+CineHome itself is licensed under the MIT License (see `LICENSE`).
+
 ## Bundled in the APK
 
 - **Material TV Launcher** UI design and View components (`ButtonGroup`, `CookieDrawable`,
-  `EqualizerBadge`, `Focus`, `Motion`, `WavyProgress`, `MediaListener`, `MediaResume`,
-  and dynamic color palette integration) adapted from
+  `Focus`, `Motion`, `WavyProgress`, `MediaListener`, `MediaResume`, and dynamic color
+  palette integration) adapted from
   [0xRampey/material-tv-launcher](https://github.com/0xRampey/material-tv-launcher),
   licensed under the Apache License 2.0.
-- **material-color-utilities** (https://github.com/material-foundation/material-color-utilities),
-  licensed under the Apache License 2.0.
-- **Google Sans Flex** typeface, variable TTF (https://github.com/googlefonts/googlesans-flex).
-  Licensed under the SIL Open Font License 1.1; see `app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`.
-- **OkHttp**, **Kotlin Coroutines**, **AndroidX Security Crypto**: Apache License 2.0.
+- **material-color-utilities**
+  (https://github.com/material-foundation/material-color-utilities), licensed under the
+  Apache License 2.0. The vendored sources live under `app/src/main/java/` in the
+  `blend`, `contrast`, `dislike`, `dynamiccolor`, `hct`, `palettes`, `quantize`, `scheme`,
+  `score`, `temperature` and `utils` packages.
+- **Google Sans Flex** typeface (https://github.com/googlefonts/googlesans-flex),
+  licensed under the SIL Open Font License 1.1; see
+  `app/src/main/assets/fonts/GoogleSansFlex-OFL.txt`. The copy in
+  `app/src/main/assets/fonts/GoogleSansFlex.ttf` is a **modified** version: it is a subset
+  reduced to the Latin glyphs and the variable axes CineHome uses (weight and width), so it
+  is smaller than the upstream font and may not render every character of the original. The
+  OFL copyright statement for this font declares no Reserved Font Names; "Google", "Google
+  Sans" and "Google Sans Flex" are trademarks of Google LLC (see
+  `GoogleSansFlex-TRADEMARKS.md`), used here only to name the unmodified typeface, without
+  any implication of affiliation with or endorsement by Google.
+- **OkHttp** (Square), **Kotlin** and **kotlinx-coroutines**, **AndroidX Security Crypto**:
+  Apache License 2.0.
 
 ## Not bundled
 
-CineHome talks to your own Jellyfin server and launches the apps you already
-have installed. It does not include or redistribute Wholphin or any other app.
+CineHome talks to your own Jellyfin server and launches the player app you already have
+installed (Wholphin or Jellyfin for Android TV). It does not include or redistribute either
+app or Jellyfin itself.
