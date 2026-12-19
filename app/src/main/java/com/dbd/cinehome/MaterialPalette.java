@@ -75,6 +75,34 @@ final class MaterialPalette {
         return new MaterialPalette(seed);
     }
 
+    /** Copy constructor for the calm variant; seed differs so retint() treats it as new. */
+    private MaterialPalette(MaterialPalette src, int seed) {
+        this.seed = seed;
+        surface = src.surface;
+        surfaceBright = src.surface;
+        container = src.container;
+        containerHigh = src.containerHigh;
+        primary = src.primary;
+        onPrimary = src.onPrimary;
+        primaryContainer = src.primaryContainer;
+        onSurface = src.onSurface;
+        onSurfaceVariant = src.onSurfaceVariant;
+        inverseSurface = src.inverseSurface;
+        inverseOnSurface = src.inverseOnSurface;
+        // No coloured washes: the aurora stays a flat dark surface while backdrop art loads.
+        washA = src.surface;
+        washB = src.surface;
+        washC = src.surface;
+    }
+
+    /**
+     * A dark, wash-free variant of this palette (same surfaces and ink). Used while a Jellyfin
+     * backdrop loads so no bright colour flash appears before the film still.
+     */
+    static MaterialPalette calmOf(MaterialPalette src, int seed) {
+        return new MaterialPalette(src, seed);
+    }
+
     /** The colour of an app's banner or icon. */
     static int seedFrom(Drawable art) {
         if (art == null) return NEUTRAL_SEED;

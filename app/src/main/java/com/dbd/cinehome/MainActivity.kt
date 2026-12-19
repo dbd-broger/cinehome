@@ -107,11 +107,15 @@ class MainActivity : Activity() {
         private const val BACKDROP_DEBOUNCE_MS = 250L
         /** Prepared full-screen backdrops kept in memory (RGB_565, ~4 MB each). */
         private const val BACKDROP_CACHE = 3
-        /** Backdrop cross-fade and cookie-shape fade while art is visible (matches AuroraBackground). */
+        /** Backdrop cross-fade and cookie-shape fade back in when art leaves. */
         private const val BACKDROP_MS = 350L
+        /** The cookie shape hides fast when focus lands on a Jellyfin tile. */
+        private const val SHAPE_HIDE_MS = 120L
         private const val SHAPE_ALPHA = 0.55f
         /** Jellyfin's brand colour, used while either Jellyfin row is focused. */
         private const val JELLYFIN_SEED = 0xFF00A4DC.toInt()
+        /** Distinct seed for the dark, wash-free palette shown while backdrop art loads. */
+        private const val JELLYFIN_CALM_SEED = JELLYFIN_SEED xor 0x101010
         private const val WHOLPHIN = "com.github.damontecres.wholphin"
         private const val YOUTUBE = "com.google.android.youtube.tv"
 
@@ -144,6 +148,9 @@ class MainActivity : Activity() {
 
     private var palette: MaterialPalette = MaterialPalette.of(MaterialPalette.DEFAULT_SEED)
     private val jellyfinPalette: MaterialPalette by lazy { MaterialPalette.of(JELLYFIN_SEED) }
+    private val jellyfinCalmPalette: MaterialPalette by lazy {
+        MaterialPalette.calmOf(jellyfinPalette, JELLYFIN_CALM_SEED)
+    }
 
     // Core UI views
     private lateinit var root: FrameLayout
@@ -1837,16 +1844,16 @@ class MainActivity : Activity() {
 
     private fun applyFocus(key: String?, art: Drawable?, bmp: Bitmap?) {
         if (key == null) return
-        val jellyfinItem = key.startsWith("media:") || key.startsWith("recent:")
-        // Leaving the Jellyfin rows first, so the cookie shape morphs again right away.
-        if (!jellyfinItem) scheduleBackdrop(null)
-        morphShape(key)
-        // Both Jellyfin rows carry Jellyfin's own colour instead of the poster colour.
-        if (jellyfinItem) {
-            retint(jellyfinPalette)
+        // Both Jellyfin rows carry Jellyfin's own colour, but while the film still loads a
+        // dark, wash-free palette keeps the screen calm: no bright flash before the backdrop.
+        if (key.startsWith("media:") || key.startsWith("recent:")) {
+            retint(jellyfinCalmPalette)
             scheduleBackdrop(key)
             return
         }
+        // Leaving the Jellyfin rows first, so the cookie shape morphs again right away.
+        scheduleBackdrop(null)
+        morphShape(key)
         val cachedSeed = seedCache[key]
         if (cachedSeed != null) {
             retint(paletteCache.computeIfAbsent(cachedSeed) { MaterialPalette.of(it) })
@@ -1882,22 +1889,30 @@ class MainActivity : Activity() {
             fadeBackdropOut()
             return
         }
+        // The cookie shape sits over the film still: hide it at once, before any load or fade.
+        if (shape.alpha > 0f) fadeShape(0f, SHAPE_HIDE_MS)
         if (key == backdropShownKey) return
+        // Revisits: a cached backdrop appears right away, without the debounce gap.
+        val cached = findMediaItem(key)?.let { backdropCache.get(it.id) }
+        if (cached != null && !cached.isRecycled) {
+            showBackdrop(key, cached)
+            return
+        }
         handler.postDelayed(backdropSettle, BACKDROP_DEBOUNCE_MS)
     }
 
     private fun fadeBackdropOut() {
+        if (shape.alpha < SHAPE_ALPHA) fadeShape(SHAPE_ALPHA, BACKDROP_MS)
         if (backdropShownKey == null) return
         backdropShownKey = null
         aurora.setBackdrop(null)
-        fadeShape(SHAPE_ALPHA)
     }
 
     /** The cookie shape sits over the backdrop art, so it hides while the art is visible. */
-    private fun fadeShape(target: Float) {
+    private fun fadeShape(target: Float, ms: Long) {
         shape.animate().alpha(target)
             .setInterpolator(Motion.DEFAULT_EFFECTS)
-            .setDuration(BACKDROP_MS).start()
+            .setDuration(ms).start()
     }
 
     private fun findMediaItem(key: String): MediaItem? {
@@ -1935,10 +1950,8 @@ class MainActivity : Activity() {
 
     private fun showBackdrop(key: String, bmp: Bitmap) {
         if (bmp.isRecycled) return
-        val wasVisible = backdropShownKey != null
         backdropShownKey = key
         aurora.setBackdrop(bmp)
-        if (!wasVisible) fadeShape(0f)
     }
 
     /**
@@ -2010,8 +2023,9 @@ class MainActivity : Activity() {
     }
 
     private fun morphShape(key: String) {
-        // Hidden while a backdrop art is showing; it morphs when it fades back in.
-        if (backdropShownKey != null) return
+        // Hidden while a Jellyfin item is focused (art showing or loading); morphs when it
+        // fades back in.
+        if (pendingBackdropKey != null || backdropShownKey != null) return
         val lobes = intArrayOf(9, 12, 4, 8, 14, 10, 6, 7, 4)
         val depths = floatArrayOf(0.08f, 0.06f, 0.26f, 0.16f, 0.05f, 0.11f, 0.12f, 0.10f, 0.16f)
         val sharp = floatArrayOf(1f, 1f, 0.55f, 0.65f, 1f, 2.4f, 1f, 1f, 1f)
