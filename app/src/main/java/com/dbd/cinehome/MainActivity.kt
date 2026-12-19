@@ -44,6 +44,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.text.format.DateFormat
+import android.util.Log
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -64,6 +65,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,6 +82,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.regex.Pattern
 
 /**
@@ -105,8 +108,11 @@ class MainActivity : Activity() {
         private const val RETINT_MS = 110L
         /** Backdrop art only loads once focus has rested this long on a Jellyfin item. */
         private const val BACKDROP_DEBOUNCE_MS = 250L
-        /** Prepared full-screen backdrops kept in memory (RGB_565, ~4 MB each). */
-        private const val BACKDROP_CACHE = 3
+        /** Prepared full-screen backdrops kept in memory: one per Jellyfin row item (2 + 10). */
+        private const val BACKDROP_CACHE = 12
+        /** Preload starts this long after the rows rendered, so boot and first frames stay smooth. */
+        private const val PRELOAD_DELAY_MS = 1500L
+        private const val TAG = "CineHome"
         /** Backdrop cross-fade and cookie-shape fade back in when art leaves. */
         private const val BACKDROP_MS = 350L
         /** The cookie shape hides fast when focus lands on a Jellyfin tile. */
@@ -226,6 +232,17 @@ class MainActivity : Activity() {
     private var backdropShownKey: String? = null
     private var pendingBackdropKey: String? = null
     private val backdropSettle = Runnable { loadBackdrop(pendingBackdropKey) }
+
+    // Sequential low-priority preload of every row item's backdrop so each focus is instant.
+    // One dedicated thread at minimum priority keeps the focus path (Dispatchers.Default/IO)
+    // and the UI thread out of its way.
+    private val preloadDispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "backdrop-preload").apply { priority = Thread.MIN_PRIORITY }
+    }.asCoroutineDispatcher()
+    private var preloadJob: Job? = null
+    /** Row item ids the current/last preload run was started for. */
+    private var preloadIds: List<String> = emptyList()
+    private val preloadStart = Runnable { startPreload() }
 
     // HDMI CEC devices
     private val inputDevices = HashMap<String, Array<String>>()
@@ -449,7 +466,9 @@ class MainActivity : Activity() {
         handler.removeCallbacks(expire)
         handler.removeCallbacks(checkResumed)
         handler.removeCallbacks(refreshDockRunnable)
+        handler.removeCallbacks(preloadStart)
         scope.cancel()
+        preloadDispatcher.close()
         super.onDestroy()
     }
 
@@ -886,6 +905,8 @@ class MainActivity : Activity() {
             rowsIdentity = null
             cacheLoaded = false
             JellyfinCache.clear(this)
+            clearBackdrops()
+            onRowsChanged()
             renderContinueConnectButton()
             renderRecentRow()
             return
@@ -894,10 +915,13 @@ class MainActivity : Activity() {
         val uid = prefs.userId ?: return
         val identity = url.trimEnd('/') + "|" + uid
         if (rowsIdentity != null && rowsIdentity != identity) {
-            // Another server or account was signed in: drop the old rows and its cache.
+            // Another server or account was signed in: drop the old rows and its caches.
             continueItems = emptyList()
             recentItems = emptyList()
             cacheLoaded = false
+            JellyfinCache.clear(this)
+            clearBackdrops()
+            onRowsChanged()
             renderContinueRow()
             renderRecentRow()
         }
@@ -907,14 +931,18 @@ class MainActivity : Activity() {
             if (!cacheLoaded) {
                 val snap = JellyfinCache.load(this@MainActivity, url, uid, prefs.token)
                 if (snap != null) {
+                    var shown = false
                     if (continueItems.isEmpty() && snap.continueItems.isNotEmpty()) {
                         continueItems = snap.continueItems.take(CONTINUE_LIMIT)
                         renderContinueRow()
+                        shown = true
                     }
                     if (recentItems.isEmpty() && snap.recentItems.isNotEmpty()) {
                         recentItems = snap.recentItems
                         renderRecentRow()
+                        shown = true
                     }
+                    if (shown) onRowsChanged()
                 }
                 cacheLoaded = true
             }
@@ -934,6 +962,7 @@ class MainActivity : Activity() {
                     continueItems = merged
                     renderContinueRow()
                     changed = true
+                    onRowsChanged()
                 }
             }
             val recentResult = runCatching { client.recentlyAdded(uid) }
@@ -943,6 +972,7 @@ class MainActivity : Activity() {
                     recentItems = recent
                     renderRecentRow()
                     changed = true
+                    onRowsChanged()
                 }
             }
             rowsIdentity = identity
@@ -952,6 +982,9 @@ class MainActivity : Activity() {
             // At boot the launcher can come up before Tailscale/Wi-Fi is ready: retry a few
             // times with a growing delay instead of leaving the rows empty until the next resume.
             val failed = resumeResult.isFailure && nextResult.isFailure && recentResult.isFailure
+            // Only a successful live answer tells us which backdrops are still in the rows;
+            // offline or failed starts keep every stored file.
+            if (!failed) pruneBackdrops()
             if (failed && foreground && jellyfinRetries < 5) {
                 jellyfinRetries++
                 handler.postDelayed(jellyfinRetry, 2_000L * (1 shl (jellyfinRetries - 1)))
@@ -1929,23 +1962,153 @@ class MainActivity : Activity() {
             showBackdrop(key, cached)
             return
         }
-        val url = item.backdropUrl ?: item.cardUrl ?: item.posterUrl
+        val url = backdropUrlOf(item)
         if (url == null) {
             fadeBackdropOut()
             return
         }
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        // Runs on the normal-priority dispatcher, never on the preload thread, so a focus
+        // request does not wait behind the preload queue.
         backdropJob = scope.launch {
-            val art = ImageCache.loadBackdrop(this@MainActivity, url, dm.widthPixels, dm.heightPixels)
-            val prepared = art?.let { raw ->
-                withContext(Dispatchers.Default) { prepareBackdrop(raw, jellyfinPalette.surface, dm.widthPixels, dm.heightPixels) }
+            val prepared = withContext(Dispatchers.Default) {
+                loadBackdropPrepared(item.id, url, "focus", w, h)
             }
             if (prepared == null) {
                 if (pendingBackdropKey == key) fadeBackdropOut()
                 return@launch
             }
-            backdropCache.put(item.id, prepared)
-            if (pendingBackdropKey == key) showBackdrop(key, prepared)
+            putBackdrop(item.id, prepared)
+            if (pendingBackdropKey == key) {
+                val ready = backdropCache.get(item.id)
+                if (ready != null && !ready.isRecycled) showBackdrop(key, ready)
+            }
         }
+    }
+
+    /** Stores a prepared backdrop; a duplicate (preload and focus raced) is recycled. */
+    private fun putBackdrop(id: String, bmp: Bitmap) {
+        val existing = backdropCache.get(id)
+        if (existing != null && !existing.isRecycled) {
+            if (bmp !== existing) bmp.recycle()
+            return
+        }
+        backdropCache.put(id, bmp)
+    }
+
+    private fun backdropUrlOf(item: MediaItem): String? =
+        item.backdropUrl ?: item.cardUrl ?: item.posterUrl
+
+    private fun rowItems(): List<MediaItem> =
+        (continueItems + recentItems).distinctBy { it.id }
+
+    /**
+     * Loads one prepared backdrop off the main thread: persistent disk file first, only then a
+     * download from Jellyfin whose bytes are stored atomically for the next start. Blocking;
+     * call from a background thread. [alive] lets a cancelled preload skip the disk write.
+     */
+    private fun loadBackdropPrepared(
+        id: String,
+        url: String,
+        source: String,
+        w: Int,
+        h: Int,
+        alive: () -> Boolean = { true },
+    ): Bitmap? {
+        val tag = id.take(8)
+        var bytes = BackdropStore.read(this, id, url)
+        if (bytes != null) {
+            Log.d(TAG, "backdrop $source $tag: disk hit ${bytes.size / 1024} KB")
+        } else {
+            bytes = ImageCache.downloadBackdrop(this, url)
+            if (bytes == null) {
+                Log.d(TAG, "backdrop $source $tag: disk miss, download failed")
+                return null
+            }
+            if (!alive()) return null
+            BackdropStore.write(this, id, url, bytes)
+            Log.d(TAG, "backdrop $source $tag: disk miss, downloaded ${bytes.size / 1024} KB")
+        }
+        val raw = ImageCache.decodeBackdrop(bytes, w, h)
+        if (raw == null) {
+            // Unusable bytes (e.g. an error page): do not keep a broken file around.
+            BackdropStore.delete(this, id, url)
+            Log.d(TAG, "backdrop $source $tag: decode failed")
+            return null
+        }
+        return prepareBackdrop(raw, jellyfinPalette.surface, w, h)
+    }
+
+    /**
+     * Rows changed (offline snapshot or live refresh): evict prepared backdrops of items that
+     * are no longer shown, and (re)start the sequential preload for the current items.
+     */
+    private fun onRowsChanged() {
+        val items = rowItems()
+        val ids = items.map { it.id }
+        val keep = ids.toSet()
+        for (k in backdropCache.snapshot().keys.toList()) {
+            if (k !in keep) backdropCache.remove(k)
+        }
+        val covered = items.all { backdropCache.get(it.id)?.isRecycled == false }
+        if (ids == preloadIds && (preloadJob?.isActive == true || handler.hasCallbacks(preloadStart) || covered)) {
+            return
+        }
+        preloadIds = ids
+        handler.removeCallbacks(preloadStart)
+        preloadJob?.cancel()
+        preloadJob = null
+        if (items.isNotEmpty()) handler.postDelayed(preloadStart, PRELOAD_DELAY_MS)
+    }
+
+    /** One background thread, minimum priority, one item after the other. */
+    private fun startPreload() {
+        handler.removeCallbacks(preloadStart)
+        preloadJob?.cancel()
+        val items = rowItems()
+        if (items.isEmpty()) return
+        val total = items.size
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        preloadJob = scope.launch {
+            val started = SystemClock.uptimeMillis()
+            withContext(preloadDispatcher) {
+                runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                val alive = { isActive }
+                for (item in items) {
+                    if (!isActive) return@withContext
+                    val cached = backdropCache.get(item.id)
+                    if (cached != null && !cached.isRecycled) continue
+                    val url = backdropUrlOf(item) ?: continue
+                    val prepared = loadBackdropPrepared(item.id, url, "preload", w, h, alive) ?: continue
+                    if (!isActive) {
+                        prepared.recycle()
+                        return@withContext
+                    }
+                    putBackdrop(item.id, prepared)
+                }
+            }
+            val ready = items.count { backdropCache.get(it.id)?.isRecycled == false }
+            Log.d(TAG, "backdrop preload: $ready/$total ready in ${SystemClock.uptimeMillis() - started} ms")
+        }
+    }
+
+    /** Successful live refresh only: drop disk files of items no longer in the rows. */
+    private fun pruneBackdrops() {
+        val keep = rowItems().map { it.id }.toSet()
+        scope.launch(Dispatchers.IO) { BackdropStore.prune(this@MainActivity, keep) }
+    }
+
+    /** Sign-out / server change: forget every prepared and stored backdrop. */
+    private fun clearBackdrops() {
+        handler.removeCallbacks(preloadStart)
+        preloadJob?.cancel()
+        preloadJob = null
+        preloadIds = emptyList()
+        backdropCache.evictAll()
+        scope.launch(Dispatchers.IO) { BackdropStore.clear(this@MainActivity) }
     }
 
     private fun showBackdrop(key: String, bmp: Bitmap) {

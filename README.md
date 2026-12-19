@@ -21,7 +21,8 @@ Apache 2.0) built with pure Android Views for fluid 60 fps motion:
 - **Film backdrop** — focusing a Jellyfin tile cross-fades in that item's
   backdrop art behind the UI (light theme-tinted scrim for readability, the
   scalloped shape hides while art is visible); the dark aurora also carries a
-  subtle vignette and static film grain.
+  subtle vignette and static film grain. The backdrops of all row items are
+  preloaded in the background and cached on disk, so they appear instantly.
 - **Top bar** — Google Sans Flex clock (weight follows the time of day),
   localized date, and a segmented pill strip for **Home**, **Apps**, and
   **Settings** (TV settings, Jellyfin server / Quick Connect, refresh).
@@ -70,6 +71,10 @@ If the explicit action cannot be started, CineHome falls back to
 - No third-party services, no identifiers, no background polling.
 - The offline row cache is app-private metadata only; image URLs are stored without the
   access token and re-signed on load.
+- Backdrop images of the current row items are kept in app-private storage (`files/backdrops`)
+  so they show instantly at boot and while the server is unreachable. File names are the item
+  id plus a hash of the image URL without the access token — the token is never stored there.
+  The directory is capped at 30 MB and cleared on sign-out or server change.
 - `config.json` (dock order, remote buttons) never leaves the device.
 
 ## Build
@@ -206,6 +211,10 @@ Measured on the Homatics Box R 4K Plus with `dumpsys gfxinfo` while navigating w
   merged *Weiterschauen* row shows at most 2 items (resume first, then Next up), *Zuletzt
   hinzugefügt* at most 10, and the requests ask for at most 24 / 24 / 10 items regardless of
   library size.
+- Backdrops are preloaded one at a time in the background about 1.5 s after the rows render
+  (about 50 MB of prepared RGB_565 full-screen bitmaps in RAM for all 12 items). Focused tiles
+  never wait for the preload queue; disk files of items no longer in the rows are pruned only
+  after a successful live refresh.
 
 ## Licences
 

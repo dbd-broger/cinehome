@@ -60,29 +60,35 @@ object ImageCache {
     }
 
     /**
-     * Full-screen backdrop decode: RGB_565 (half the memory of ARGB_8888) and kept out of the
-     * poster LRU, because the caller keeps its own tiny cache of prepared backdrops. The GPU
-     * upload is done here, off the main thread, so the first frame does not hitch.
+     * Downloads a full-screen backdrop and returns the raw bytes as received (the OkHttp cache
+     * still applies), or null. Blocking: call from a background thread. The caller keeps its own
+     * persistent copy in [BackdropStore], independent of HTTP cache headers.
      */
-    suspend fun loadBackdrop(context: Context, url: String, maxW: Int, maxH: Int): Bitmap? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder().url(url).build()
-                val bytes = http(context).newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@runCatching null
-                    resp.body?.bytes()
-                } ?: return@runCatching null
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= maxW && bounds.outHeight / (sample * 2) >= maxH) {
-                    sample *= 2
-                }
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also { it.prepareToDraw() }
-            }.getOrNull()
+    fun downloadBackdrop(context: Context, url: String): ByteArray? = runCatching {
+        val req = Request.Builder().url(url).build()
+        http(context).newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@runCatching null
+            resp.body?.bytes()
         }
+    }.getOrNull()
+
+    /**
+     * Decodes backdrop bytes at (at most) the screen size as RGB_565 (half the memory of
+     * ARGB_8888), kept out of the poster LRU because the caller keeps its own cache of prepared
+     * backdrops. The GPU upload is done here, off the main thread, so the first frame does not
+     * hitch. Blocking: call from a background thread.
+     */
+    fun decodeBackdrop(bytes: ByteArray, maxW: Int, maxH: Int): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxW && bounds.outHeight / (sample * 2) >= maxH) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.also { it.prepareToDraw() }
+    }.getOrNull()
 }
