@@ -34,7 +34,7 @@ data class QuickConnect(val secret: String, val code: String)
 
 /**
  * The only network code in the app: three Jellyfin reads plus sign-in. No analytics, no
- * crash reporting, no other host. Images are fetched from the same server by Coil.
+ * crash reporting, no other host. Images are fetched from the same server by ImageCache.
  */
 class JellyfinClient(
     private val baseUrl: String,

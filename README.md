@@ -64,6 +64,8 @@ If the explicit action cannot be started, CineHome falls back to
 - No INTERNET use except the Jellyfin host you type in.
 - The access token is stored encrypted with an Android Keystore key.
 - No third-party services, no identifiers, no background polling.
+- The offline row cache is app-private metadata only; image URLs are stored without the
+  access token and re-signed on load.
 - `config.json` (dock order, remote buttons) never leaves the device.
 
 ## Build
@@ -191,12 +193,13 @@ Measured on the Homatics Box R 4K Plus with `dumpsys gfxinfo` while navigating w
 
 ## Known limits
 
-- The item list is fetched on every start; there is no offline copy of the rows
-  yet (artwork is cached by Coil, so a brief outage still shows the last images).
-- Rows are keyed by kind and cards by a string key (`"<index>|<card>"`). Without those
-  keys Compose reuses the composition slot of a row that moved position — for example
-  when the Jellyfin rows appear after another row — and the new card inherits the old
-  card's focus state and callbacks, so OK could open the wrong item.
+- The rows are cached in app-private storage (`files/jellyfin_cache.json`) after every successful
+  fetch, so *Weiterschauen* and *Zuletzt hinzugefügt* appear immediately at boot and stay on screen
+  when the Jellyfin server is unreachable; the live fetch replaces them as soon as it answers. The
+  cache holds metadata only (titles, progress, image URLs without the access token), so it does not
+  work as an offline player — playback still goes through Wholphin and the server.
+- Each refresh runs three requests (resume, Next up, recently added); there is no pagination, so
+  each row is capped at 24 / 24 / 10 items regardless of library size.
 
 ## Licences
 

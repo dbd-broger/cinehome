@@ -155,6 +155,10 @@ class MainActivity : Activity() {
     private var continueItems: List<MediaItem> = emptyList()
     private var jellyfinJob: Job? = null
     private var jellyfinRetries = 0
+    /** True once the saved rows have been offered for this server/user. */
+    private var cacheLoaded = false
+    /** "<server>|<userId>" the currently displayed rows belong to. */
+    private var rowsIdentity: String? = null
     /** The right-most focusable of the Weiterschauen row, linked to the Now Playing card. */
     private var lastContinueFocusView: View? = null
 
@@ -850,29 +854,72 @@ class MainActivity : Activity() {
         handler.removeCallbacks(jellyfinRetry)
         if (!prefs.signedIn()) {
             continueItems = emptyList()
+            recentItems = emptyList()
+            rowsIdentity = null
+            cacheLoaded = false
+            JellyfinCache.clear(this)
             renderContinueConnectButton()
+            renderRecentRow()
             return
         }
         val url = prefs.serverUrl ?: return
         val uid = prefs.userId ?: return
+        val identity = url.trimEnd('/') + "|" + uid
+        if (rowsIdentity != null && rowsIdentity != identity) {
+            // Another server or account was signed in: drop the old rows and its cache.
+            continueItems = emptyList()
+            recentItems = emptyList()
+            cacheLoaded = false
+            renderContinueRow()
+            renderRecentRow()
+        }
         jellyfinJob = scope.launch {
+            // Show the last saved rows first so the home screen is never empty at boot while
+            // Tailscale/Wi-Fi is still coming up. The live fetch below replaces them right after.
+            if (!cacheLoaded) {
+                val snap = JellyfinCache.load(this@MainActivity, url, uid, prefs.token)
+                if (snap != null) {
+                    if (continueItems.isEmpty() && snap.continueItems.isNotEmpty()) {
+                        continueItems = snap.continueItems
+                        renderContinueRow()
+                    }
+                    if (recentItems.isEmpty() && snap.recentItems.isNotEmpty()) {
+                        recentItems = snap.recentItems
+                        renderRecentRow()
+                    }
+                }
+                cacheLoaded = true
+            }
             val client = JellyfinClient(url, prefs.token, prefs.deviceId)
             val resumeResult = runCatching { client.continueWatching(uid) }
             val nextResult = runCatching { client.nextUp(uid) }
-            val seen = HashSet<String>()
-            val merged = buildList {
-                for (item in resumeResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
-                for (item in nextResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
-            }
-            if (merged != continueItems || continueRow.childCount == 0) {
-                continueItems = merged
-                renderContinueRow()
+            var changed = false
+            // Only replace a row when one of its calls answered; if both fail, the cached row
+            // (or the previously rendered one) stays on screen instead of blanking out.
+            if (resumeResult.isSuccess || nextResult.isSuccess) {
+                val seen = HashSet<String>()
+                val merged = buildList {
+                    for (item in resumeResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
+                    for (item in nextResult.getOrDefault(emptyList())) if (seen.add(item.id)) add(item)
+                }
+                if (merged != continueItems || continueRow.childCount == 0) {
+                    continueItems = merged
+                    renderContinueRow()
+                    changed = true
+                }
             }
             val recentResult = runCatching { client.recentlyAdded(uid) }
-            val recent = recentResult.getOrDefault(emptyList()).take(10)
-            if (recent != recentItems || recentRow.childCount == 0) {
-                recentItems = recent
-                renderRecentRow()
+            if (recentResult.isSuccess) {
+                val recent = recentResult.getOrDefault(emptyList()).take(10)
+                if (recent != recentItems || recentRow.childCount == 0) {
+                    recentItems = recent
+                    renderRecentRow()
+                    changed = true
+                }
+            }
+            rowsIdentity = identity
+            if (changed) {
+                JellyfinCache.save(this@MainActivity, url, uid, prefs.token, continueItems, recentItems)
             }
             // At boot the launcher can come up before Tailscale/Wi-Fi is ready: retry a few
             // times with a growing delay instead of leaving the rows empty until the next resume.
