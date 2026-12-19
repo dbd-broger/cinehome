@@ -247,14 +247,18 @@ final class AuroraBackground extends Drawable {
 
     @Override public void draw(Canvas canvas) {
         if (cache == null) return;
-        if (previous != null && fade < 1f) {
-            blit.setAlpha(255);
-            canvas.drawBitmap(previous, null, getBounds(), blit);
-            blit.setAlpha((int) (fade * 255f));
-            canvas.drawBitmap(cache, null, getBounds(), blit);
-            blit.setAlpha(255);
-        } else {
-            canvas.drawBitmap(cache, null, getBounds(), blit);
+        // An opaque backdrop covers the washes completely: skip the hidden full-screen blit.
+        boolean coveredByBackdrop = backdrop != null && backdropFade >= 1f && backdropPrevious == null;
+        if (!coveredByBackdrop) {
+            if (previous != null && fade < 1f) {
+                blit.setAlpha(255);
+                canvas.drawBitmap(previous, null, getBounds(), blit);
+                blit.setAlpha((int) (fade * 255f));
+                canvas.drawBitmap(cache, null, getBounds(), blit);
+                blit.setAlpha(255);
+            } else {
+                canvas.drawBitmap(cache, null, getBounds(), blit);
+            }
         }
         if (backdropPrevious != null) {
             drawBackdrop(canvas, backdropPrevious, (int) (backdropPreviousAlpha * 255f));

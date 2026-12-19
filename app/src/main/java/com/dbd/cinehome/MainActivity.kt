@@ -392,6 +392,9 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         config = ConfigLoader.load(this)
         setContentView(buildRoot())
+        // The root view paints the opaque aurora over the whole window; the theme's window
+        // background would only add a hidden full-screen clear pass behind it.
+        window.setBackgroundDrawable(null)
     }
 
     override fun onNewIntent(intent: Intent) {
