@@ -209,8 +209,8 @@ class JellyfinClient(
                 else -> null
             },
             backdropUrl = when {
-                hasBackdrop -> image(id, "Backdrop", 0, 1280, 720)
-                hasPrimary -> image(id, "Primary", null, 1280, 720)
+                hasBackdrop -> image(id, "Backdrop", 0, 1920, 1080)
+                hasPrimary -> image(id, "Primary", null, 1920, 1080)
                 else -> null
             },
             type = type,

@@ -19,6 +19,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -39,6 +44,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.text.TextUtils
 import android.text.format.DateFormat
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -97,6 +103,13 @@ class MainActivity : Activity() {
         private const val RESUME_CHECK_MS = 1500L
         /** Palette cross-fade: short enough to feel instant, long enough to avoid a hard cut. */
         private const val RETINT_MS = 110L
+        /** Backdrop art only loads once focus has rested this long on a Jellyfin item. */
+        private const val BACKDROP_DEBOUNCE_MS = 250L
+        /** Prepared full-screen backdrops kept in memory (RGB_565, ~4 MB each). */
+        private const val BACKDROP_CACHE = 3
+        /** Backdrop cross-fade and cookie-shape fade while art is visible (matches AuroraBackground). */
+        private const val BACKDROP_MS = 350L
+        private const val SHAPE_ALPHA = 0.55f
         /** Jellyfin's brand colour, used while either Jellyfin row is focused. */
         private const val JELLYFIN_SEED = 0xFF00A4DC.toInt()
         private const val WHOLPHIN = "com.github.damontecres.wholphin"
@@ -199,6 +212,13 @@ class MainActivity : Activity() {
     private val settle = Runnable {
         applyFocus(pendingKey, pendingArt, pendingBmp)
     }
+
+    // Softened backdrop art for the focused Jellyfin item ("media:" / "recent:" keys)
+    private val backdropCache = LruCache<String, Bitmap>(BACKDROP_CACHE)
+    private var backdropJob: Job? = null
+    private var backdropShownKey: String? = null
+    private var pendingBackdropKey: String? = null
+    private val backdropSettle = Runnable { loadBackdrop(pendingBackdropKey) }
 
     // HDMI CEC devices
     private val inputDevices = HashMap<String, Array<String>>()
@@ -557,7 +577,7 @@ class MainActivity : Activity() {
         cookie = CookieDrawable(palette.primaryContainer, 9, 0.08f)
         shape = ImageView(this).apply {
             setImageDrawable(cookie)
-            alpha = 0.55f
+            alpha = SHAPE_ALPHA
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
         }
         val bigLp = FrameLayout.LayoutParams(dp(560f), dp(560f), Gravity.END or Gravity.TOP).apply {
@@ -1817,10 +1837,14 @@ class MainActivity : Activity() {
 
     private fun applyFocus(key: String?, art: Drawable?, bmp: Bitmap?) {
         if (key == null) return
+        val jellyfinItem = key.startsWith("media:") || key.startsWith("recent:")
+        // Leaving the Jellyfin rows first, so the cookie shape morphs again right away.
+        if (!jellyfinItem) scheduleBackdrop(null)
         morphShape(key)
         // Both Jellyfin rows carry Jellyfin's own colour instead of the poster colour.
-        if (key.startsWith("media:") || key.startsWith("recent:")) {
+        if (jellyfinItem) {
             retint(jellyfinPalette)
+            scheduleBackdrop(key)
             return
         }
         val cachedSeed = seedCache[key]
@@ -1845,6 +1869,126 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Waits until focus rests on a Jellyfin item before loading its backdrop art, so scrolling
+     * across posters never triggers loads or cross-fades. Leaving the rows fades the art out.
+     */
+    private fun scheduleBackdrop(key: String?) {
+        handler.removeCallbacks(backdropSettle)
+        backdropJob?.cancel()
+        backdropJob = null
+        pendingBackdropKey = key
+        if (key == null) {
+            fadeBackdropOut()
+            return
+        }
+        if (key == backdropShownKey) return
+        handler.postDelayed(backdropSettle, BACKDROP_DEBOUNCE_MS)
+    }
+
+    private fun fadeBackdropOut() {
+        if (backdropShownKey == null) return
+        backdropShownKey = null
+        aurora.setBackdrop(null)
+        fadeShape(SHAPE_ALPHA)
+    }
+
+    /** The cookie shape sits over the backdrop art, so it hides while the art is visible. */
+    private fun fadeShape(target: Float) {
+        shape.animate().alpha(target)
+            .setInterpolator(Motion.DEFAULT_EFFECTS)
+            .setDuration(BACKDROP_MS).start()
+    }
+
+    private fun findMediaItem(key: String): MediaItem? {
+        val id = key.substringAfter(':')
+        return continueItems.firstOrNull { it.id == id } ?: recentItems.firstOrNull { it.id == id }
+    }
+
+    private fun loadBackdrop(key: String?) {
+        if (key == null || key == backdropShownKey) return
+        val item = findMediaItem(key) ?: return
+        val dm = resources.displayMetrics
+        val cached = backdropCache.get(item.id)
+        if (cached != null && !cached.isRecycled) {
+            showBackdrop(key, cached)
+            return
+        }
+        val url = item.backdropUrl ?: item.cardUrl ?: item.posterUrl
+        if (url == null) {
+            fadeBackdropOut()
+            return
+        }
+        backdropJob = scope.launch {
+            val art = ImageCache.loadBackdrop(this@MainActivity, url, dm.widthPixels, dm.heightPixels)
+            val prepared = art?.let { raw ->
+                withContext(Dispatchers.Default) { prepareBackdrop(raw, jellyfinPalette.surface, dm.widthPixels, dm.heightPixels) }
+            }
+            if (prepared == null) {
+                if (pendingBackdropKey == key) fadeBackdropOut()
+                return@launch
+            }
+            backdropCache.put(item.id, prepared)
+            if (pendingBackdropKey == key) showBackdrop(key, prepared)
+        }
+    }
+
+    private fun showBackdrop(key: String, bmp: Bitmap) {
+        if (bmp.isRecycled) return
+        val wasVisible = backdropShownKey != null
+        backdropShownKey = key
+        aurora.setBackdrop(bmp)
+        if (!wasVisible) fadeShape(0f)
+    }
+
+    /**
+     * Prepares the full-screen backdrop off the main thread: scales to the screen, bakes in a
+     * light theme-tinted dim plus a gradient scrim (strong on the left for clock/row titles and
+     * at the bottom for the dock, nearly clear towards the top right) and a subtle vignette.
+     * Output is RGB_565 to halve the memory, and uploaded to the GPU here so the first frame
+     * does not hitch. The decoded source is recycled; the result belongs to backdropCache.
+     */
+    private fun prepareBackdrop(src: Bitmap, surface: Int, maxW: Int, maxH: Int): Bitmap? {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0) return null
+        val scale = minOf(1f, minOf(maxW / w.toFloat(), maxH / h.toFloat()))
+        val ow = maxOf(1, Math.round(w * scale))
+        val oh = maxOf(1, Math.round(h * scale))
+        val out = Bitmap.createBitmap(ow, oh, Bitmap.Config.RGB_565)
+        try {
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(src, null, Rect(0, 0, ow, oh), paint)
+            val fw = ow.toFloat()
+            val fh = oh.toFloat()
+            // Light overall dim, tinted with the palette surface so the art matches the theme.
+            canvas.drawColor(withAlpha(surface, 0x47))
+            // Stronger to the left (clock, date, row titles, cards), fading out to the right.
+            paint.shader = LinearGradient(0f, 0f, fw * 0.62f, 0f,
+                withAlpha(surface, 0xDB), withAlpha(surface, 0), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, fw, fh, paint)
+            // Stronger towards the bottom (Zuletzt hinzugefuegt row, dock).
+            paint.shader = LinearGradient(0f, fh * 0.50f, 0f, fh,
+                withAlpha(surface, 0), withAlpha(surface, 0xD0), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, fw, fh, paint)
+            // Subtle vignette.
+            val r = Math.hypot(fw.toDouble(), fh.toDouble()).toFloat() * 0.62f
+            paint.shader = RadialGradient(fw * 0.5f, fh * 0.48f, r,
+                intArrayOf(0x00000000, 0x00000000, 0x70000000),
+                floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, fw, fh, paint)
+            paint.shader = null
+            out.prepareToDraw()
+            return out
+        } catch (_: Throwable) {
+            out.recycle()
+            return null
+        } finally {
+            if (!src.isRecycled) src.recycle()
+        }
+    }
+
     private fun warmPalettes(packages: List<String>) {
         scope.launch(Dispatchers.Default) {
             for (pkg in packages) {
@@ -1866,6 +2010,8 @@ class MainActivity : Activity() {
     }
 
     private fun morphShape(key: String) {
+        // Hidden while a backdrop art is showing; it morphs when it fades back in.
+        if (backdropShownKey != null) return
         val lobes = intArrayOf(9, 12, 4, 8, 14, 10, 6, 7, 4)
         val depths = floatArrayOf(0.08f, 0.06f, 0.26f, 0.16f, 0.05f, 0.11f, 0.12f, 0.10f, 0.16f)
         val sharp = floatArrayOf(1f, 1f, 0.55f, 0.65f, 1f, 2.4f, 1f, 1f, 1f)

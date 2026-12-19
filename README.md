@@ -18,6 +18,10 @@ Apache 2.0) built with pure Android Views for fluid 60 fps motion:
   `material-color-utilities`. Focusing the **player** takes the colour from the
   playing track's **cover** (its dominant colour), not from the Spotify app
   icon.
+- **Film backdrop** — focusing a Jellyfin tile cross-fades in that item's
+  backdrop art behind the UI (light theme-tinted scrim for readability, the
+  scalloped shape hides while art is visible); the dark aurora also carries a
+  subtle vignette and static film grain.
 - **Top bar** — Google Sans Flex clock (weight follows the time of day),
   localized date, and a segmented pill strip for **Home**, **Apps**, and
   **Settings** (TV settings, Jellyfin server / Quick Connect, refresh).
