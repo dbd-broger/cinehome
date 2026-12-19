@@ -165,6 +165,12 @@ class JellyfinClient(
         val hasPrimary = tags?.has("Primary") == true
         val hasThumb = tags?.has("Thumb") == true
         val hasBackdrop = (backdropTags?.length() ?: 0) > 0
+        val backdropTag = if (hasBackdrop) backdropTags!!.optString(0).takeIf { it.isNotBlank() } else null
+        // Episodes/seasons have no own backdrop; Jellyfin points to the series (or ancestor) that does.
+        val parentBackdropId = o.optStringOrNull("ParentBackdropItemId")
+        val parentBackdropTags = o.optJSONArray("ParentBackdropImageTags")
+        val parentBackdropTag = parentBackdropTags?.optString(0)?.takeIf { it.isNotBlank() }
+        val seriesId = o.optStringOrNull("SeriesId")
 
         val ud = o.optJSONObject("UserData")
         val posTicks = ud?.optLong("PlaybackPositionTicks", 0L) ?: 0L
@@ -204,12 +210,18 @@ class JellyfinClient(
             posterUrl = if (hasPrimary) image(id, "Primary", null, 400, 600) else null,
             cardUrl = when {
                 hasThumb -> image(id, "Thumb", null, 640, 360)
-                hasBackdrop -> image(id, "Backdrop", 0, 640, 360)
+                hasBackdrop -> image(id, "Backdrop", 0, 640, 360, backdropTag)
+                parentBackdropId != null -> image(parentBackdropId, "Backdrop", 0, 640, 360, parentBackdropTag)
+                seriesId != null -> image(seriesId, "Backdrop", 0, 640, 360)
                 hasPrimary -> image(id, "Primary", null, 400, 600)
                 else -> null
             },
+            // Own Backdrop -> ancestor/series Backdrop (episodes/seasons) -> landscape Thumb -> Primary only as last resort.
             backdropUrl = when {
-                hasBackdrop -> image(id, "Backdrop", 0, 1920, 1080)
+                hasBackdrop -> image(id, "Backdrop", 0, 1920, 1080, backdropTag)
+                parentBackdropId != null -> image(parentBackdropId, "Backdrop", 0, 1920, 1080, parentBackdropTag)
+                seriesId != null -> image(seriesId, "Backdrop", 0, 1920, 1080)
+                hasThumb -> image(id, "Thumb", null, 1920, 1080)
                 hasPrimary -> image(id, "Primary", null, 1920, 1080)
                 else -> null
             },
@@ -217,9 +229,10 @@ class JellyfinClient(
         )
     }
 
-    fun image(itemId: String, type: String, index: Int?, maxW: Int, maxH: Int): String {
+    fun image(itemId: String, type: String, index: Int?, maxW: Int, maxH: Int, tag: String? = null): String {
         val path = "/Items/$itemId/Images/$type" + (index?.let { "/$it" } ?: "")
         val q = StringBuilder("?maxWidth=$maxW&maxHeight=$maxH&quality=85")
+        if (!tag.isNullOrBlank()) q.append("&tag=").append(tag)
         if (!token.isNullOrBlank()) q.append("&api_key=").append(token)
         return url(path) + q
     }

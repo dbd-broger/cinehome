@@ -19,7 +19,7 @@ import java.io.File
 object JellyfinCache {
 
     private const val FILE = "jellyfin_cache.json"
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val TAG = "CineHome"
 
     data class Snapshot(
